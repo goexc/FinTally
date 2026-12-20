@@ -196,7 +196,7 @@
                         <DataGridTextColumn Header="备份文件名" Binding="{Binding FileName}" Width="*" />
                         <DataGridTextColumn Header="保护状态" Binding="{Binding ProtectionDisplay}" Width="105" />
                         <DataGridTextColumn Header="时间" Binding="{Binding CreatedAtLocal, StringFormat=yyyy-MM-dd HH:mm:ss}" Width="140" />
-                        <DataGridTextColumn Header="大小(字节)" Binding="{Binding SizeBytes}" Width="88" />
+                        <DataGridTextColumn Header="大小(字节)" Binding="{Binding SizeBytes}" Width="88" HeaderStyle="{StaticResource NumericDataGridColumnHeaderStyle}" ElementStyle="{StaticResource NumericDataGridTextStyle}" />
                     </DataGrid.Columns>
                 </DataGrid>
             </DockPanel>

@@ -126,13 +126,13 @@
                             </DataTemplate>
                         </DataGridTemplateColumn.CellTemplate>
                     </DataGridTemplateColumn>
-                    <DataGridTextColumn Header="行号" Binding="{Binding Source.SourceRowNo}" IsReadOnly="True" Width="50" />
+                    <DataGridTextColumn Header="行号" Binding="{Binding Source.SourceRowNo}" IsReadOnly="True" Width="50" HeaderStyle="{StaticResource NumericDataGridColumnHeaderStyle}" ElementStyle="{StaticResource NumericDataGridTextStyle}" />
                     <DataGridTextColumn Header="单号" Binding="{Binding Source.DocNo}" IsReadOnly="True" Width="130" />
                     <DataGridTextColumn Header="引用单号" Binding="{Binding Source.RefDocNo}" IsReadOnly="True" Width="130" />
                     <DataGridTextColumn Header="货品名称" Binding="{Binding Source.MaterialName}" IsReadOnly="True" Width="115" />
                     <DataGridTextColumn Header="规格" Binding="{Binding Source.Spec}" IsReadOnly="True" Width="130" />
-                    <DataGridTextColumn Header="新数量" Binding="{Binding Source.Quantity}" IsReadOnly="True" Width="68" />
-                    <DataGridTextColumn Header="送货重(kg)" Binding="{Binding Source.DeliveryWeight}" IsReadOnly="True" Width="76" />
+                    <DataGridTextColumn Header="新数量" Binding="{Binding Source.Quantity}" IsReadOnly="True" Width="68" HeaderStyle="{StaticResource NumericDataGridColumnHeaderStyle}" ElementStyle="{StaticResource NumericDataGridTextStyle}" />
+                    <DataGridTextColumn Header="送货重(kg)" Binding="{Binding Source.DeliveryWeight}" IsReadOnly="True" Width="90" HeaderStyle="{StaticResource NumericDataGridColumnHeaderStyle}" ElementStyle="{StaticResource NumericDataGridTextStyle}" />
                     <DataGridTextColumn Header="备注原文" Binding="{Binding Source.Remark}" IsReadOnly="True" Width="110" />
                     <DataGridTemplateColumn Header="计价方式" Width="112">
                         <DataGridTemplateColumn.CellTemplate>

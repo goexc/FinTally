@@ -221,6 +221,22 @@
                 <Setter Property="RowHeight" Value="27" />
             </Style>
 
+            <!-- 表格数值列右对齐专用样式（单元格内容与列头统一右对齐，留出右侧呼吸间距，启用等宽数字便于纵向小数点对齐） -->
+            <Style x:Key="NumericDataGridTextStyle" TargetType="TextBlock">
+                <Setter Property="TextAlignment" Value="Right" />
+                <Setter Property="HorizontalAlignment" Value="Stretch" />
+                <Setter Property="VerticalAlignment" Value="Center" />
+                <Setter Property="Padding" Value="0,0,6,0" />
+                <Setter Property="Typography.NumeralAlignment" Value="Tabular" />
+            </Style>
+
+            <Style x:Key="NumericDataGridColumnHeaderStyle"
+                   TargetType="primitives:DataGridColumnHeader"
+                   BasedOn="{StaticResource DefaultDataGridColumnHeaderStyle}">
+                <Setter Property="HorizontalContentAlignment" Value="Right" />
+                <Setter Property="Padding" Value="8,4,12,4" />
+            </Style>
+
             <!-- 表格单元格内联/横幅超紧凑专用样式 -->
             <Style x:Key="CompactCellComboBoxStyle" TargetType="ComboBox" BasedOn="{StaticResource {x:Type ComboBox}}">
                 <Setter Property="MinHeight" Value="22" />

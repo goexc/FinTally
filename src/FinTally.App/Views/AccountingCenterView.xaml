@@ -157,21 +157,21 @@
                 <DataGridTextColumn Header="发票号" Binding="{Binding InvoiceNo}" Width="90" />
                 <DataGridTextColumn Header="货品名称" Binding="{Binding MaterialName}" Width="120" />
                 <DataGridTextColumn Header="规格(图号)" Binding="{Binding Spec}" Width="140" />
-                <DataGridTextColumn Header="数量" Binding="{Binding Quantity}" Width="70" />
+                <DataGridTextColumn Header="数量" Binding="{Binding Quantity}" Width="70" HeaderStyle="{StaticResource NumericDataGridColumnHeaderStyle}" ElementStyle="{StaticResource NumericDataGridTextStyle}" />
                 <DataGridTextColumn Header="计价方式" Binding="{Binding PricingModeDisplay}" Width="68" />
                 <DataGridTextColumn Header="备注" Binding="{Binding Remark}" Width="105" />
                 <DataGridTextColumn Header="引用单号" Binding="{Binding RefDocNo}" Width="130" />
                 <DataGridTextColumn Header="匹配年月" Binding="{Binding RefYearMonth}" Width="72" />
-                <DataGridTextColumn Header="送货重量" Binding="{Binding DeliveryWeight}" Width="72" />
-                <DataGridTextColumn Header="图纸重量" Binding="{Binding AppliedDrawingWeight}" Width="72" />
-                <DataGridTextColumn Header="送货-图纸(偏差)" Binding="{Binding UnitWeightDeviation}" Width="100" />
+                <DataGridTextColumn Header="送货重量" Binding="{Binding DeliveryWeight}" Width="80" HeaderStyle="{StaticResource NumericDataGridColumnHeaderStyle}" ElementStyle="{StaticResource NumericDataGridTextStyle}" />
+                <DataGridTextColumn Header="图纸重量" Binding="{Binding AppliedDrawingWeight}" Width="80" HeaderStyle="{StaticResource NumericDataGridColumnHeaderStyle}" ElementStyle="{StaticResource NumericDataGridTextStyle}" />
+                <DataGridTextColumn Header="送货-图纸(偏差)" Binding="{Binding UnitWeightDeviation}" Width="118" HeaderStyle="{StaticResource NumericDataGridColumnHeaderStyle}" ElementStyle="{StaticResource NumericDataGridTextStyle}" />
                 <DataGridCheckBoxColumn Header="超重封顶" Binding="{Binding IsOverweightCapped}" Width="66" />
-                <DataGridTextColumn Header="公斤/固定价" Binding="{Binding AppliedUnitPrice}" Width="82" />
-                <DataGridTextColumn Header="含税单价(全精度)" Binding="{Binding ComputedUnitPriceExact}" Width="110" />
-                <DataGridTextColumn Header="税率" Binding="{Binding AppliedTaxRate, StringFormat=P0}" Width="52" />
-                <DataGridTextColumn Header="金额(非税)" Binding="{Binding NetAmount, StringFormat=F4}" Width="100" />
-                <DataGridTextColumn Header="税额" Binding="{Binding TaxAmount, StringFormat=F4}" Width="90" />
-                <DataGridTextColumn Header="价税合计" Binding="{Binding GrossAmount, StringFormat=F4}" Width="100" />
+                <DataGridTextColumn Header="公斤/固定价" Binding="{Binding AppliedUnitPrice}" Width="94" HeaderStyle="{StaticResource NumericDataGridColumnHeaderStyle}" ElementStyle="{StaticResource NumericDataGridTextStyle}" />
+                <DataGridTextColumn Header="含税单价(全精度)" Binding="{Binding ComputedUnitPriceExact}" Width="126" HeaderStyle="{StaticResource NumericDataGridColumnHeaderStyle}" ElementStyle="{StaticResource NumericDataGridTextStyle}" />
+                <DataGridTextColumn Header="税率" Binding="{Binding AppliedTaxRate, StringFormat=P0}" Width="56" HeaderStyle="{StaticResource NumericDataGridColumnHeaderStyle}" ElementStyle="{StaticResource NumericDataGridTextStyle}" />
+                <DataGridTextColumn Header="金额(非税)" Binding="{Binding NetAmount, StringFormat=F4}" Width="100" HeaderStyle="{StaticResource NumericDataGridColumnHeaderStyle}" ElementStyle="{StaticResource NumericDataGridTextStyle}" />
+                <DataGridTextColumn Header="税额" Binding="{Binding TaxAmount, StringFormat=F4}" Width="90" HeaderStyle="{StaticResource NumericDataGridColumnHeaderStyle}" ElementStyle="{StaticResource NumericDataGridTextStyle}" />
+                <DataGridTextColumn Header="价税合计" Binding="{Binding GrossAmount, StringFormat=F4}" Width="100" HeaderStyle="{StaticResource NumericDataGridColumnHeaderStyle}" ElementStyle="{StaticResource NumericDataGridTextStyle}" />
                 <DataGridTextColumn Header="核算状态" Binding="{Binding CalcStatusDisplay}" Width="105" />
                 <DataGridCheckBoxColumn Header="锁定" Binding="{Binding IsLocked}" Width="46" />
             </DataGrid.Columns>
