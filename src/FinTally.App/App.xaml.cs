@@ -1,4 +1,5 @@
-﻿using System.IO;
+﻿using System.Diagnostics;
+using System.IO;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Threading;
@@ -10,6 +11,7 @@ using FinTally.Application;
 using FinTally.Application.Abstractions;
 using FinTally.Application.Models;
 using FinTally.Infrastructure;
+using FinTally.Infrastructure.Persistence;
 using Microsoft.Extensions.DependencyInjection;
 using Serilog;
 
@@ -39,6 +41,7 @@ public partial class App : System.Windows.Application
     private bool _hasShownTrayBalloonThisSession;
     private bool _isExplicitExit;
     private bool _isExiting;
+    private bool _restartOnExit;
 
     protected override async void OnStartup(StartupEventArgs e)
     {
@@ -46,18 +49,43 @@ public partial class App : System.Windows.Application
 
         bool startInTray = TrayPersistenceOptions.ShouldStartInTray(e.Args);
 
-        string appRoot = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "FinTally");
-        string dataDir = Path.Combine(appRoot, "data");
-        string backupDir = Path.Combine(appRoot, "backups");
-        string logDir = Path.Combine(appRoot, "logs");
+        StorageLocationInfo storageLocation = StorageLocationResolver.Resolve();
+
+        // 首次交互式启动引导：若存在非系统盘（如 D:\），支持自动发现重装前保留账套或一键启用独立非系统盘目录
+        if (!startInTray && StorageLocationResolver.ShouldPromptInitialStorageSetup(storageLocation))
+        {
+            storageLocation = PromptInitialStorageLocation(storageLocation);
+        }
+
+        // 若用户配置的自定义数据目录（如移动盘/非系统盘）当前不可用，启动前强提示，防止误在回退目录新开空账
+        if (!startInTray && storageLocation.ConfiguredCustomRootUnavailable)
+        {
+            MessageBoxResult continueChoice = MessageBox.Show(
+                $"{storageLocation.BootstrapNotice}\n\n为防止误在默认目录中写入新账套数据，建议先点击「否」退出程序，待连接原磁盘后再重新启动。\n\n是否仍要暂时进入系统检查配置？",
+                "FinTally 数据目录不可访问提醒",
+                MessageBoxButton.YesNo,
+                MessageBoxImage.Warning,
+                MessageBoxResult.No);
+
+            if (continueChoice != MessageBoxResult.Yes)
+            {
+                _isExplicitExit = true;
+                Shutdown(0);
+                return;
+            }
+        }
+
+        string dataDir = Path.GetDirectoryName(storageLocation.DatabasePath)
+            ?? Path.Combine(storageLocation.DataRootDirectory, "data");
+        string backupDir = storageLocation.BackupDirectory;
+        string logDir = storageLocation.LogDirectory;
 
         Directory.CreateDirectory(dataDir);
         Directory.CreateDirectory(backupDir);
         Directory.CreateDirectory(logDir);
+        StorageLocationResolver.EnsureSafetyNoticeFiles(storageLocation.DataRootDirectory);
 
-        string dbPath = Path.Combine(dataDir, "fintally.db");
+        string dbPath = storageLocation.DatabasePath;
 
         // P1-11 + 托盘持久化唤醒：按当前用户会话与数据库路径隔离单实例锁，二次启动直接唤醒已驻留的主实例窗口
         _singleInstance = SingleInstanceCoordinator.Acquire(dbPath);
@@ -99,16 +127,19 @@ public partial class App : System.Windows.Application
             {
                 DatabasePath = dbPath,
                 BackupDirectory = backupDir,
-                MaxBackupRetentionCount = 30
+                MaxBackupRetentionCount = 30,
+                ProtectBackupFilesReadOnly = true
             };
 
             _trayOptions = new TrayPersistenceOptions();
 
             var services = new ServiceCollection();
             services.AddFinTallyApplication();
-            services.AddFinTallyInfrastructure(dbOptions);
+            services.AddFinTallyInfrastructure(dbOptions, storageLocation);
             services.AddSingleton(_trayOptions);
             services.AddSingleton<IWindowsAutoStartService, WindowsAutoStartService>();
+            services.AddSingleton<IApplicationLifecycleService>(
+                new ApplicationLifecycleService(RequestApplicationRestart));
 
             services.AddSingleton<DashboardViewModel>();
             services.AddSingleton<PurchaseManagementViewModel>();
@@ -125,7 +156,7 @@ public partial class App : System.Windows.Application
             IDatabaseInitializer initializer = _serviceProvider.GetRequiredService<IDatabaseInitializer>();
             await initializer.InitializeAsync();
 
-            // 从数据库配置加载热备份留存份数与任务栏托盘持久化运行策略
+            // 从数据库配置加载热备份留存份数、外部镜像备份、只读保护与任务栏托盘持久化运行策略
             ISettingsRepository settingsRepo = _serviceProvider.GetRequiredService<ISettingsRepository>();
             IReadOnlyDictionary<string, string> allSettings = await settingsRepo.GetAllAsync();
             if (allSettings.TryGetValue(AppSettingKeys.MaxBackupRetention, out string? retentionStr)
@@ -135,11 +166,25 @@ public partial class App : System.Windows.Application
                 dbOptions.MaxBackupRetentionCount = savedRetention;
             }
 
+            if (allSettings.TryGetValue(AppSettingKeys.MirrorBackupDirectory, out string? mirrorDir)
+                && !string.IsNullOrWhiteSpace(mirrorDir))
+            {
+                dbOptions.MirrorBackupDirectory = mirrorDir.Trim();
+                StorageLocationResolver.EnsureSafetyNoticeFiles(string.Empty, dbOptions.MirrorBackupDirectory);
+            }
+
+            dbOptions.ProtectBackupFilesReadOnly = !allSettings.TryGetValue(AppSettingKeys.ProtectBackupFilesReadOnly, out string? protectStr)
+                || !string.Equals(protectStr, "false", StringComparison.OrdinalIgnoreCase);
+
             _trayOptions.LoadFromSettings(allSettings);
 
             Log.Information(
-                "FinTally 数据库初始化完成：{DbPath}（关闭驻留托盘={MinimizeOnClose}，最小化隐藏托盘={MinimizeOnMinimize}，静默启动={StartInTray}）",
+                "FinTally 数据库初始化完成：{DbPath}（模式={StorageMode}，系统盘={IsSystemDrive}，镜像目录={MirrorDir}，备份只读保护={ProtectReadOnly}，关闭驻留托盘={MinimizeOnClose}，最小化隐藏托盘={MinimizeOnMinimize}，静默启动={StartInTray}）",
                 dbOptions.DatabasePath,
+                storageLocation.Mode,
+                storageLocation.IsOnSystemDrive,
+                string.IsNullOrWhiteSpace(dbOptions.MirrorBackupDirectory) ? "未配置" : dbOptions.MirrorBackupDirectory,
+                dbOptions.ProtectBackupFilesReadOnly,
                 _trayOptions.MinimizeToTrayOnClose,
                 _trayOptions.MinimizeToTrayOnMinimize,
                 startInTray);
@@ -297,6 +342,54 @@ public partial class App : System.Windows.Application
         }
     }
 
+    private StorageLocationInfo PromptInitialStorageLocation(StorageLocationInfo current)
+    {
+        string recommended = current.RecommendedNonSystemRoot!;
+        string promptText = current.RecommendedRootHasExistingDatabase
+            ? $"检测到非系统盘已存在 FinTally 历史账套目录：\n{recommended}\n\n（常见于重装系统后自动发现旧账套）\n是否直接挂载该目录中的已有账套继续使用？\n\n选择「是」：挂载已有历史账套\n选择「否」：使用默认用户目录初始化新账套"
+            : $"为避免重装系统或误删程序导致财务数据丢失，检测到本机存在非系统盘。\n\n推荐将财务账套与热备份独立存放在：\n{recommended}\n\n是否使用该推荐目录？（后续随时可在「设置与备份」中迁移或配置外部镜像备份）";
+
+        MessageBoxResult choice = MessageBox.Show(
+            promptText,
+            current.RecommendedRootHasExistingDatabase ? "发现非系统盘历史账套" : "选择安全账套存储目录",
+            MessageBoxButton.YesNo,
+            MessageBoxImage.Question,
+            MessageBoxResult.Yes);
+
+        try
+        {
+            if (choice == MessageBoxResult.Yes)
+            {
+                StorageLocationResolver.SaveBootstrapConfig(
+                    current.BootstrapConfigFilePath,
+                    recommended,
+                    initialSetupCompleted: true);
+                return StorageLocationResolver.Resolve();
+            }
+
+            StorageLocationResolver.SaveBootstrapConfig(
+                current.BootstrapConfigFilePath,
+                customDataRootPath: null,
+                initialSetupCompleted: true);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(
+                $"保存存储目录配置失败，将使用默认目录启动：{ex.Message}",
+                "FinTally 提示",
+                MessageBoxButton.OK,
+                MessageBoxImage.Warning);
+        }
+
+        return current;
+    }
+
+    private void RequestApplicationRestart()
+    {
+        _restartOnExit = true;
+        RequestApplicationExit(fromSystemShutdown: false, skipBusyPrompt: true);
+    }
+
     private void RequestApplicationExit(bool fromSystemShutdown, bool skipBusyPrompt = false)
     {
         if (_isExiting)
@@ -385,6 +478,26 @@ public partial class App : System.Windows.Application
         {
             _singleInstance?.Dispose();
             _singleInstance = null;
+        }
+
+        if (_restartOnExit)
+        {
+            try
+            {
+                string? exePath = Environment.ProcessPath;
+                if (!string.IsNullOrWhiteSpace(exePath) && File.Exists(exePath))
+                {
+                    Process.Start(new ProcessStartInfo
+                    {
+                        FileName = exePath,
+                        UseShellExecute = true
+                    });
+                }
+            }
+            catch
+            {
+                // 忽略自重启拉起异常，用户可手动重新打开
+            }
         }
 
         base.OnExit(e);
