@@ -29,6 +29,32 @@
                 </StackPanel>
             </DockPanel>
 
+            <!-- 系统盘防重装提示横幅 -->
+            <Border Background="#FFFBEB" BorderBrush="#FCD34D" BorderThickness="1" CornerRadius="8" Padding="14,10" Margin="0,0,0,16">
+                <Border.Style>
+                    <Style TargetType="Border">
+                        <Setter Property="Visibility" Value="Collapsed" />
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding ShowSystemDriveWarning}" Value="True">
+                                <Setter Property="Visibility" Value="Visible" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Border.Style>
+                <DockPanel LastChildFill="True">
+                    <ui:Button DockPanel.Dock="Right"
+                               Content="前往设置与迁移"
+                               Command="{Binding GoToStorageSettingsCommand}"
+                               VerticalAlignment="Center"
+                               Margin="12,0,0,0" />
+                    <TextBlock Text="{Binding SystemDriveWarningText}"
+                               Foreground="#92400E"
+                               FontSize="13"
+                               TextWrapping="Wrap"
+                               VerticalAlignment="Center" />
+                </DockPanel>
+            </Border>
+
             <UniformGrid Columns="4" Margin="0,0,0,16">
                 <Border Background="#F9FAFB" BorderBrush="#E5E7EB" BorderThickness="1" CornerRadius="10" Padding="16" Margin="0,0,12,0">
                     <StackPanel>
@@ -84,6 +110,7 @@
                             <RowDefinition Height="Auto" />
                             <RowDefinition Height="Auto" />
                             <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
                         </Grid.RowDefinitions>
 
                         <TextBlock Grid.Row="0" Grid.Column="0" Text="累计税额（4位）：" Foreground="#6B7280" Margin="0,4" />
@@ -95,8 +122,11 @@
                         <TextBlock Grid.Row="2" Grid.Column="0" Text="最近本地热备份：" Foreground="#6B7280" Margin="0,4" />
                         <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding LatestBackupDisplay}" Margin="0,4" />
 
-                        <TextBlock Grid.Row="3" Grid.Column="0" Text="核算精度规范：" Foreground="#6B7280" Margin="0,4" />
-                        <TextBlock Grid.Row="3" Grid.Column="1" Text="128位 decimal 中间不舍入 · 金额4位四舍五入(AwayFromZero) · 单件偏差仅负值与0 · SQLite 定点整型零漂移" Margin="0,4" />
+                        <TextBlock Grid.Row="3" Grid.Column="0" Text="账套存储目录：" Foreground="#6B7280" Margin="0,4" />
+                        <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding DataRootDisplay}" FontFamily="Consolas" TextWrapping="Wrap" Margin="0,4" />
+
+                        <TextBlock Grid.Row="4" Grid.Column="0" Text="核算精度规范：" Foreground="#6B7280" Margin="0,4" />
+                        <TextBlock Grid.Row="4" Grid.Column="1" Text="128位 decimal 中间不舍入 · 金额4位四舍五入(AwayFromZero) · 单件偏差仅负值与0 · SQLite 定点整型零漂移" Margin="0,4" />
                     </Grid>
                 </StackPanel>
             </Border>

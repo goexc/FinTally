@@ -9,6 +9,9 @@ public sealed record DatabaseRestoredMessage(string BackupFileName);
 /// <summary>采购导入完成后一键跳转至财务核算中心并选中目标批次（P2-7）。</summary>
 public sealed record NavigateToAccountingBatchMessage(long BatchId);
 
+/// <summary>跨模块跳转消息（例如从看板一键前往「设置与备份」迁移账套目录）。</summary>
+public sealed record NavigateToModuleMessage(string ModuleKey);
+
 /// <summary>系统托盘菜单修改开机自启动等持久化配置后广播，保持设置页状态实时同步。</summary>
 public sealed record TraySettingsChangedMessage;
 
