@@ -118,8 +118,8 @@ public sealed class AuxiliaryExcelService : IImportIssuesExporter, IDeliveryWeig
                 ws1.Cell(r1, 5).Value = row.DrawingWeight;
                 if (row.UnitPrice.HasValue) ws1.Cell(r1, 6).Value = row.UnitPrice.Value;
                 if (row.TaxRate.HasValue) ws1.Cell(r1, 7).Value = row.TaxRate.Value;
-                ws1.Cell(r1, 8).Value = row.EffectiveFrom?.ToString("yyyy-MM-dd") ?? "";
-                ws1.Cell(r1, 9).Value = row.EffectiveTo?.ToString("yyyy-MM-dd") ?? "";
+                if (row.EffectiveFrom.HasValue) ExcelCellHelper.SetDateCell(ws1.Cell(r1, 8), row.EffectiveFrom.Value);
+                if (row.EffectiveTo.HasValue) ExcelCellHelper.SetDateCell(ws1.Cell(r1, 9), row.EffectiveTo.Value);
                 ws1.Cell(r1, 10).Value = row.IsVoided ? "是" : "否";
                 ws1.Cell(r1, 11).Value = row.ValidationError ?? "";
                 ws1.Cell(r1, 12).Value = row.AdvisoryWarning ?? "";
@@ -128,6 +128,8 @@ public sealed class AuxiliaryExcelService : IImportIssuesExporter, IDeliveryWeig
 
             ws1.SheetView.FreezeRows(1);
             ws1.Columns().AdjustToContents();
+            if (ws1.Column(8).Width < 13) ws1.Column(8).Width = 13;
+            if (ws1.Column(9).Width < 13) ws1.Column(9).Width = 13;
 
             IXLWorksheet ws2 = wb.Worksheets.Add("区间重叠冲突");
             ws2.Style.Font.FontName = "Microsoft YaHei";
@@ -147,13 +149,15 @@ public sealed class AuxiliaryExcelService : IImportIssuesExporter, IDeliveryWeig
                 ws2.Cell(r2, 2).Value = conflict.SpecDisplay;
                 ws2.Cell(r2, 3).Value = conflict.FirstSourceTag;
                 ws2.Cell(r2, 4).Value = conflict.SecondSourceTag;
-                ws2.Cell(r2, 5).Value = conflict.OverlapFrom.ToString("yyyy-MM-dd");
-                ws2.Cell(r2, 6).Value = conflict.OverlapTo.ToString("yyyy-MM-dd");
+                ExcelCellHelper.SetDateCell(ws2.Cell(r2, 5), conflict.OverlapFrom);
+                ExcelCellHelper.SetDateCell(ws2.Cell(r2, 6), conflict.OverlapTo);
                 ws2.Cell(r2, 7).Value = conflict.Message;
                 r2++;
             }
 
             ws2.Columns().AdjustToContents();
+            if (ws2.Column(5).Width < 13) ws2.Column(5).Width = 13;
+            if (ws2.Column(6).Width < 13) ws2.Column(6).Width = 13;
             wb.SaveAs(outputPath);
         }, ct);
     }

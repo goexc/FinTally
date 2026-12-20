@@ -90,7 +90,9 @@ public sealed class FormatABlockCodec : IFormatAExcelCodec
             // 第 2 行：日期 / 单号 / 发票号
             ws.Cell(row, 1).Value = "日期";
             ws.Range(row, 2, row, 4).Merge();
-            SetTextCell(ws.Cell(row, 2), voucher.DocDate.ToString("yyyy-MM-dd"));
+            ExcelCellHelper.SetDateCell(ws.Cell(row, 2), voucher.DocDate);
+            ws.Cell(row, 2).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Left;
+            ws.Cell(row, 2).Style.Alignment.Vertical = XLAlignmentVerticalValues.Center;
 
             ws.Cell(row, 5).Value = "单号";
             ws.Range(row, 6, row, 8).Merge();

@@ -25,6 +25,12 @@ public sealed class ExcelTemplateGenerator : IExcelTemplateGenerator
                 "供应商  是否同意", "同意时间", "备注", "税率", "计价方式"
             ];
 
+            // 预置日期列格式为 yyyy-mm-dd，用户在后续空行录入日期时自动按 YYYY-MM-DD 显示
+            foreach (int dateCol in new[] { 2, 8, 9, 12 })
+            {
+                ws.Column(dateCol).Style.NumberFormat.Format = ExcelCellHelper.ExcelDateNumberFormat;
+            }
+
             for (int c = 0; c < headers.Length; c++)
             {
                 IXLCell cell = ws.Cell(1, c + 1);
@@ -36,36 +42,36 @@ public sealed class ExcelTemplateGenerator : IExcelTemplateGenerator
 
             // 示例行 1：公斤封顶计价
             ws.Cell(2, 1).Value = "101";
-            ws.Cell(2, 2).Value = "2026/01/05";
+            ExcelCellHelper.SetDateCell(ws.Cell(2, 2), new DateOnly(2026, 1, 5));
             ws.Cell(2, 3).Value = "盛祥机械";
             ws.Cell(2, 4).Value = "抱箍焊合";
             ws.Cell(2, 5).Style.NumberFormat.Format = "@";
             ws.Cell(2, 5).Value = "RGV3306010006";
             ws.Cell(2, 6).Value = 1.44m;
             ws.Cell(2, 7).Value = 10.55m;
-            ws.Cell(2, 8).Value = "2026/01/01";
-            ws.Cell(2, 9).Value = "2026/12/31";
+            ExcelCellHelper.SetDateCell(ws.Cell(2, 8), new DateOnly(2026, 1, 1));
+            ExcelCellHelper.SetDateCell(ws.Cell(2, 9), new DateOnly(2026, 12, 31));
             ws.Cell(2, 10).Value = "2026年度协议价";
             ws.Cell(2, 11).Value = "同意";
-            ws.Cell(2, 12).Value = "2026/01/06";
+            ExcelCellHelper.SetDateCell(ws.Cell(2, 12), new DateOnly(2026, 1, 6));
             ws.Cell(2, 13).Value = "";
             ws.Cell(2, 14).Value = "13%";
             ws.Cell(2, 15).Value = "公斤封顶";
 
             // 示例行 2：按件固定单价
             ws.Cell(3, 1).Value = "102";
-            ws.Cell(3, 2).Value = "2026/01/05";
+            ExcelCellHelper.SetDateCell(ws.Cell(3, 2), new DateOnly(2026, 1, 5));
             ws.Cell(3, 3).Value = "日照兴伟橡塑有限公司";
             ws.Cell(3, 4).Value = "胶板（WX）";
             ws.Cell(3, 5).Style.NumberFormat.Format = "@";
             ws.Cell(3, 5).Value = "GV03203010019";
             ws.Cell(3, 6).Value = 0m;
             ws.Cell(3, 7).Value = 12.80m;
-            ws.Cell(3, 8).Value = "2026/01/01";
-            ws.Cell(3, 9).Value = "2026/12/31";
+            ExcelCellHelper.SetDateCell(ws.Cell(3, 8), new DateOnly(2026, 1, 1));
+            ExcelCellHelper.SetDateCell(ws.Cell(3, 9), new DateOnly(2026, 12, 31));
             ws.Cell(3, 10).Value = "按件固定含税价";
             ws.Cell(3, 11).Value = "同意";
-            ws.Cell(3, 12).Value = "2026/01/06";
+            ExcelCellHelper.SetDateCell(ws.Cell(3, 12), new DateOnly(2026, 1, 6));
             ws.Cell(3, 13).Value = "";
             ws.Cell(3, 14).Value = "13%";
             ws.Cell(3, 15).Value = "按件固定";
@@ -73,6 +79,10 @@ public sealed class ExcelTemplateGenerator : IExcelTemplateGenerator
             ws.Range(1, 1, 3, headers.Length).Style.Border.OutsideBorder = XLBorderStyleValues.Thin;
             ws.Range(1, 1, 3, headers.Length).Style.Border.InsideBorder = XLBorderStyleValues.Thin;
             ws.Columns().AdjustToContents();
+            foreach (int dateCol in new[] { 2, 8, 9, 12 })
+            {
+                if (ws.Column(dateCol).Width < 13) ws.Column(dateCol).Width = 13;
+            }
             ws.SheetView.FreezeRows(1);
 
             wb.SaveAs(outputPath);
@@ -93,7 +103,7 @@ public sealed class ExcelTemplateGenerator : IExcelTemplateGenerator
             ws.Cell(1, 6).Style.Font.Bold = true;
             ws.Cell(2, 2).Value = "审核";
             ws.Cell(2, 8).Value = "日期";
-            ws.Cell(2, 9).Value = "2026-12-18";
+            ExcelCellHelper.SetDateCell(ws.Cell(2, 9), new DateOnly(2026, 12, 18));
             ws.Cell(2, 10).Value = "单号";
             ws.Cell(2, 11).Value = "PK-2026-12-00001";
 
@@ -144,6 +154,7 @@ public sealed class ExcelTemplateGenerator : IExcelTemplateGenerator
             ws.Cell(12, 2).Value = "财务审核员";
 
             ws.Columns().AdjustToContents();
+            if (ws.Column(9).Width < 13) ws.Column(9).Width = 13;
             wb.SaveAs(outputPath);
         }, ct);
     }

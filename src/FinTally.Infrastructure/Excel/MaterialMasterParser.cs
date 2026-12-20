@@ -15,7 +15,7 @@ namespace FinTally.Infrastructure.Excel;
 /// 适配特性：
 /// 1. 自动按位置区分双同名「备注」列（J 列价格备注、M 列确认备注）；
 /// 2. 压缩表头多余空格（如「供应商  是否同意」）；
-/// 3. 兼容混合日期格式（M/D/YYYY、YYYY/MM/DD、Excel 序列号）；
+/// 3. 统一采用标准日期格式 YYYY-MM-DD（如 2026-01-01），同时向下兼容混合历史日期格式（YYYY/MM/DD、M/D/YYYY、Excel 序列号等）并归一化为 YYYY-MM-DD；
 /// 4. 自动识别规格型号中含「作废」的行标记为 IsVoided = true；
 /// 5. 检测到「/中文附加说明」时给出人工确认提示；
 /// 6. 严格读取新增「税率」列与可选「计价方式」列（默认公斤封顶）。
@@ -103,7 +103,7 @@ public sealed partial class MaterialMasterParser : IMaterialMasterParser
             }
 
             string? seqNo = NullIfEmpty(ReadObjText(GetCol(values, map.SeqCol)));
-            DateOnly? issueDate = TryParseObjDate(GetCol(values, map.IssueDateCol), out DateOnly idt) ? idt : null;
+            DateOnly? issueDate = ExcelCellHelper.TryParseDateObject(GetCol(values, map.IssueDateCol), out DateOnly idt) ? idt : null;
 
             bool isVoided = rawSpec.Contains("作废", StringComparison.OrdinalIgnoreCase);
             string normalizedSpecCode = TextNormalizer.ResolveMaterialLookupKey(rawSpec, matName);
@@ -192,13 +192,13 @@ public sealed partial class MaterialMasterParser : IMaterialMasterParser
             }
 
             DateOnly? effFrom = null;
-            if (map.FromDateCol > 0 && TryParseObjDate(GetCol(values, map.FromDateCol), out DateOnly parsedFrom))
+            if (map.FromDateCol > 0 && ExcelCellHelper.TryParseDateObject(GetCol(values, map.FromDateCol), out DateOnly parsedFrom))
             {
                 effFrom = parsedFrom;
             }
             else if (!isVoided)
             {
-                errors.Add("起始日期缺失或格式无效");
+                errors.Add("起始日期缺失或格式无效（请采用 YYYY-MM-DD 格式，如 2026-01-01）");
             }
 
             DateOnly? effTo = null;
@@ -209,13 +209,13 @@ public sealed partial class MaterialMasterParser : IMaterialMasterParser
                 {
                     effTo = new DateOnly(9999, 12, 31);
                 }
-                else if (TryParseObjDate(toObj, out DateOnly parsedTo))
+                else if (ExcelCellHelper.TryParseDateObject(toObj, out DateOnly parsedTo))
                 {
                     effTo = parsedTo;
                 }
                 else if (!isVoided)
                 {
-                    errors.Add("终止日期格式无效");
+                    errors.Add("终止日期格式无效（请采用 YYYY-MM-DD 格式，如 2026-12-31）");
                 }
             }
             else
@@ -225,12 +225,14 @@ public sealed partial class MaterialMasterParser : IMaterialMasterParser
 
             if (!isVoided && effFrom.HasValue && effTo.HasValue && effFrom.Value > effTo.Value)
             {
-                errors.Add($"起始日期 ({effFrom:yyyy-MM-dd}) 晚于终止日期 ({effTo:yyyy-MM-dd})");
+                errors.Add($"起始日期 ({ExcelCellHelper.FormatIsoDate(effFrom.Value)}) 晚于终止日期 ({ExcelCellHelper.FormatIsoDate(effTo.Value)})");
             }
 
             string? priceRemark = NullIfEmpty(ReadObjText(GetCol(values, map.PriceRemarkCol)));
             string? supplierAgreed = NullIfEmpty(ReadObjText(GetCol(values, map.AgreedCol)));
-            string? agreedAt = NullIfEmpty(ReadObjText(GetCol(values, map.AgreedAtCol)));
+            string? agreedAt = map.AgreedAtCol > 0
+                ? ExcelCellHelper.ReadNormalizedDateOrText(GetCol(values, map.AgreedAtCol), ReadObjText)
+                : null;
             string? confirmRemark = NullIfEmpty(ReadObjText(GetCol(values, map.ConfirmRemarkCol)));
 
             rows.Add(new ParsedMaterialPriceRow(
@@ -310,7 +312,8 @@ public sealed partial class MaterialMasterParser : IMaterialMasterParser
     private static string ReadObjText(object? value) => value switch
     {
         null => string.Empty,
-        DateTime dt => dt.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+        DateOnly d => ExcelCellHelper.FormatIsoDate(d),
+        DateTime dt => dt.ToString(ExcelCellHelper.IsoDateFormat, CultureInfo.InvariantCulture),
         double d => FinanceMath.NormalizeExcelDouble(d).ToString(CultureInfo.InvariantCulture),
         decimal m => m.ToString(CultureInfo.InvariantCulture),
         _ => value.ToString()?.Trim() ?? string.Empty
@@ -355,40 +358,6 @@ public sealed partial class MaterialMasterParser : IMaterialMasterParser
             return rate <= 1m;
         }
 
-        return false;
-    }
-
-    private static readonly string[] StreamingDateFormats =
-    [
-        "yyyy-MM-dd", "yyyy/M/d", "yyyy/MM/dd", "yyyy.M.d", "yyyy.MM.dd",
-        "M/d/yyyy", "MM/dd/yyyy", "yyyy年M月d日", "yyyy年MM月dd日", "yyyyMMdd"
-    ];
-
-    private static bool TryParseObjDate(object? value, out DateOnly date)
-    {
-        date = default;
-        if (value is null) return false;
-        if (value is DateTime dt) { date = DateOnly.FromDateTime(dt); return true; }
-        if (value is double serial && serial is >= 1 and <= 2958465)
-        {
-            date = DateOnly.FromDateTime(DateTime.FromOADate(serial));
-            return true;
-        }
-
-        string text = value.ToString()?.Trim() ?? string.Empty;
-        if (string.IsNullOrEmpty(text)) return false;
-        int spIdx = text.IndexOf(' ');
-        string datePart = spIdx > 0 ? text[..spIdx] : text;
-
-        if (DateOnly.TryParseExact(datePart, StreamingDateFormats, CultureInfo.InvariantCulture, DateTimeStyles.None, out date))
-        {
-            return true;
-        }
-        if (DateTime.TryParse(text, CultureInfo.InvariantCulture, DateTimeStyles.None, out DateTime parsed))
-        {
-            date = DateOnly.FromDateTime(parsed);
-            return true;
-        }
         return false;
     }
 
@@ -599,7 +568,7 @@ public sealed partial class MaterialMasterParser : IMaterialMasterParser
                 }
                 else if (!isVoided)
                 {
-                    errors.Add("起始日期缺失或格式无效");
+                    errors.Add("起始日期缺失或格式无效（请采用 YYYY-MM-DD 格式，如 2026-01-01）");
                 }
 
                 DateOnly? effTo = null;
@@ -616,7 +585,7 @@ public sealed partial class MaterialMasterParser : IMaterialMasterParser
                     }
                     else if (!isVoided)
                     {
-                        errors.Add("终止日期格式无效");
+                        errors.Add("终止日期格式无效（请采用 YYYY-MM-DD 格式，如 2026-12-31）");
                     }
                 }
                 else
@@ -626,12 +595,12 @@ public sealed partial class MaterialMasterParser : IMaterialMasterParser
 
                 if (!isVoided && effFrom.HasValue && effTo.HasValue && effFrom.Value > effTo.Value)
                 {
-                    errors.Add($"起始日期 ({effFrom:yyyy-MM-dd}) 晚于终止日期 ({effTo:yyyy-MM-dd})");
+                    errors.Add($"起始日期 ({ExcelCellHelper.FormatIsoDate(effFrom.Value)}) 晚于终止日期 ({ExcelCellHelper.FormatIsoDate(effTo.Value)})");
                 }
 
                 string? priceRemark = map.PriceRemarkCol > 0 ? NullIfEmpty(ExcelCellHelper.ReadText(ws.Cell(r, map.PriceRemarkCol))) : null;
                 string? supplierAgreed = map.AgreedCol > 0 ? NullIfEmpty(ExcelCellHelper.ReadText(ws.Cell(r, map.AgreedCol))) : null;
-                string? agreedAt = map.AgreedAtCol > 0 ? NullIfEmpty(ExcelCellHelper.ReadText(ws.Cell(r, map.AgreedAtCol))) : null;
+                string? agreedAt = map.AgreedAtCol > 0 ? ExcelCellHelper.ReadNormalizedDateOrText(ws.Cell(r, map.AgreedAtCol)) : null;
                 string? confirmRemark = map.ConfirmRemarkCol > 0 ? NullIfEmpty(ExcelCellHelper.ReadText(ws.Cell(r, map.ConfirmRemarkCol))) : null;
 
                 rows.Add(new ParsedMaterialPriceRow(

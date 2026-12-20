@@ -69,7 +69,7 @@ public sealed class ReconciliationReportExporter : IReconciliationReportExporter
         [
             ("对账会话号", s.SessionNo, null),
             ("对账供应商", outcome.SupplierName, null),
-            ("对账单据日期范围", $"{s.DateFrom:yyyy-MM-dd} 至 {s.DateTo:yyyy-MM-dd}", null),
+            ("对账单据日期范围", $"{ExcelCellHelper.FormatIsoDate(s.DateFrom)} 至 {ExcelCellHelper.FormatIsoDate(s.DateTo)}", null),
             ("供应商回传文件", s.SupplierFileName, null),
             ("金额容差阈值 (元)", s.ToleranceAmount, "#,##0.0000"),
             ("我方采购明细笔数", r.InternalCount, "#,##0"),

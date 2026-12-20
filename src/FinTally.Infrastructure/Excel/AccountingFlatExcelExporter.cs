@@ -1,8 +1,11 @@
+using System.Globalization;
 using ClosedXML.Excel;
 using FinTally.Application.Abstractions;
 using FinTally.Application.Models;
 using FinTally.Domain.ValueObjects;
+using MiniExcelLib.Core.Attributes;
 using MiniExcelLibs;
+using MiniExcelLibs.OpenXml;
 
 namespace FinTally.Infrastructure.Excel;
 
@@ -37,7 +40,7 @@ public sealed class AccountingFlatExcelExporter : IAccountingFlatExporter
         }
     }
 
-    private static async Task ExportStreamingMiniExcelAsync(
+    internal static async Task ExportStreamingMiniExcelAsync(
         string outputPath,
         IReadOnlyList<PurchaseDetailView> details,
         PurchaseTotalsSummary totals,
@@ -51,7 +54,9 @@ public sealed class AccountingFlatExcelExporter : IAccountingFlatExporter
                 yield return new Dictionary<string, object?>
                 {
                     ["单号"] = item.DocNo,
-                    ["单据日期"] = item.DocDate.ToString("yyyy-MM-dd"),
+                    ["单据日期"] = item.DocDate.Year >= 1900
+                        ? item.DocDate.ToDateTime(TimeOnly.MinValue)
+                        : ExcelCellHelper.FormatIsoDate(item.DocDate),
                     ["供应商"] = item.SupplierName,
                     ["发票号"] = item.InvoiceNo ?? string.Empty,
                     ["仓库名称"] = item.WarehouseName ?? string.Empty,
@@ -78,7 +83,7 @@ public sealed class AccountingFlatExcelExporter : IAccountingFlatExporter
             yield return new Dictionary<string, object?>
             {
                 ["单号"] = "合计",
-                ["单据日期"] = string.Empty,
+                ["单据日期"] = null,
                 ["供应商"] = string.Empty,
                 ["发票号"] = string.Empty,
                 ["仓库名称"] = string.Empty,
@@ -102,7 +107,20 @@ public sealed class AccountingFlatExcelExporter : IAccountingFlatExporter
             };
         }
 
-        await MiniExcel.SaveAsAsync(outputPath, StreamRows(), sheetName: "财务核算明细", overwriteFile: true, cancellationToken: ct);
+        var config = new OpenXmlConfiguration
+        {
+            Culture = CultureInfo.InvariantCulture,
+            DynamicColumns =
+            [
+                new DynamicExcelColumn("单据日期")
+                {
+                    Format = ExcelCellHelper.ExcelDateNumberFormat,
+                    Width = 13
+                }
+            ]
+        };
+
+        await MiniExcel.SaveAsAsync(outputPath, StreamRows(), sheetName: "财务核算明细", configuration: config, overwriteFile: true, cancellationToken: ct);
     }
 
     private static void ExportStyledClosedXml(
@@ -140,7 +158,7 @@ public sealed class AccountingFlatExcelExporter : IAccountingFlatExporter
             ct.ThrowIfCancellationRequested();
 
             SetText(ws.Cell(row, 1), item.DocNo);
-            SetText(ws.Cell(row, 2), item.DocDate.ToString("yyyy-MM-dd"));
+            ExcelCellHelper.SetDateCell(ws.Cell(row, 2), item.DocDate);
             SetText(ws.Cell(row, 3), item.SupplierName);
             SetText(ws.Cell(row, 4), item.InvoiceNo ?? string.Empty);
             SetText(ws.Cell(row, 5), item.WarehouseName ?? string.Empty);
@@ -191,6 +209,7 @@ public sealed class AccountingFlatExcelExporter : IAccountingFlatExporter
 
         ws.SheetView.FreezeRows(1);
         ws.Columns().AdjustToContents(1, Math.Min(row, 200));
+        if (ws.Column(2).Width < 13) ws.Column(2).Width = 13;
 
         wb.SaveAs(outputPath);
     }

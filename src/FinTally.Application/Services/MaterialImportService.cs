@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.RegularExpressions;
 using FinTally.Application.Abstractions;
 using FinTally.Application.Models;
@@ -384,7 +385,7 @@ public sealed partial class MaterialImportService
                 rulesToInsert.Add(new MaterialPriceRule
                 {
                     SourceSeqNo = row.SourceSeqNo,
-                    IssueDate = row.IssueDate?.ToString("yyyy-MM-dd"),
+                    IssueDate = row.IssueDate?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
                     SupplierId = supplierId,
                     MaterialId = materialId,
                     RawSpecText = row.RawSpecText,
