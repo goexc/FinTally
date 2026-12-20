@@ -1,0 +1,12 @@
+<Project>
+  <PropertyGroup>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+    <Deterministic>true</Deterministic>
+    <Authors>FinTally</Authors>
+    <Product>FinTally 财务核算与对账系统</Product>
+    <Version>1.1.0</Version>
+  </PropertyGroup>
+</Project>

@@ -1,0 +1,39 @@
+using System.Windows;
+using Serilog;
+
+namespace FinTally.App.Helpers;
+
+/// <summary>数据库从备份恢复后广播，通知所有单例 ViewModel 立即丢弃旧库状态并刷新（P1-4）。</summary>
+public sealed record DatabaseRestoredMessage(string BackupFileName);
+
+/// <summary>采购导入完成后一键跳转至财务核算中心并选中目标批次（P2-7）。</summary>
+public sealed record NavigateToAccountingBatchMessage(long BatchId);
+
+/// <summary>系统托盘菜单修改开机自启动等持久化配置后广播，保持设置页状态实时同步。</summary>
+public sealed record TraySettingsChangedMessage;
+
+/// <summary>
+/// 替代裸 fire-and-forget (`_ = Task`)，统一捕获异步异常并写入 Serilog 与界面提示（P1-10）。
+/// </summary>
+public static class TaskSafeRunner
+{
+    public static async void FireAndForget(
+        Task task,
+        string operationName,
+        Action<string>? onErrorDisplay = null)
+    {
+        try
+        {
+            await task;
+        }
+        catch (OperationCanceledException)
+        {
+            // 正常取消不报错
+        }
+        catch (Exception ex)
+        {
+            Log.Error(ex, "异步操作失败：{Operation}", operationName);
+            onErrorDisplay?.Invoke($"{operationName}失败：{ex.Message}");
+        }
+    }
+}

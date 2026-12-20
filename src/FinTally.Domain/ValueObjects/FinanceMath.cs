@@ -1,0 +1,135 @@
+using System.Globalization;
+
+namespace FinTally.Domain.ValueObjects;
+
+/// <summary>
+/// 财务级高精度十进制与定点整型换算工具。
+/// 全链路禁止对金额/重量/单价/税率执行二进制浮点算术；
+/// 金额统一按中国会计四舍五入（AwayFromZero）保留 4 位小数，按 ×10^4 存储为 64 位整数；
+/// 重量/单价/数量/税率按 ×10^6 存储为 64 位整数。
+/// </summary>
+public static class FinanceMath
+{
+    public const int AmountDecimals = 4;
+    public const int MetricDecimals = 6;
+    public const long Scale4 = 10_000L;
+    public const long Scale6 = 1_000_000L;
+    private const decimal Scale4Decimal = 10_000m;
+    private const decimal Scale6Decimal = 1_000_000m;
+
+    /// <summary>标准四舍五入保留 4 位小数（金额精度）。</summary>
+    public static decimal RoundAmount(decimal value) =>
+        Math.Round(value, AmountDecimals, MidpointRounding.AwayFromZero);
+
+    /// <summary>标准四舍五入保留 6 位小数（重量/单价/数量/税率精度）。</summary>
+    public static decimal RoundMetric(decimal value) =>
+        Math.Round(value, MetricDecimals, MidpointRounding.AwayFromZero);
+
+    /// <summary>将金额转换为数据库定点整型（×10^4），开启溢出检查。</summary>
+    public static long ToScaled4(decimal value)
+    {
+        decimal rounded = RoundAmount(value);
+        return checked((long)decimal.Truncate(rounded * Scale4Decimal));
+    }
+
+    /// <summary>从数据库定点整型（×10^4）还原为精确 decimal。</summary>
+    public static decimal FromScaled4(long scaled) => scaled / Scale4Decimal;
+
+    public static long? ToScaled4Nullable(decimal? value) =>
+        value.HasValue ? ToScaled4(value.Value) : null;
+
+    public static decimal? FromScaled4Nullable(long? scaled) =>
+        scaled.HasValue ? FromScaled4(scaled.Value) : null;
+
+    /// <summary>将重量/数量/单价/税率转换为数据库定点整型（×10^6），开启溢出检查。</summary>
+    public static long ToScaled6(decimal value)
+    {
+        decimal rounded = RoundMetric(value);
+        return checked((long)decimal.Truncate(rounded * Scale6Decimal));
+    }
+
+    /// <summary>从数据库定点整型（×10^6）还原为精确 decimal。</summary>
+    public static decimal FromScaled6(long scaled) => scaled / Scale6Decimal;
+
+    public static long? ToScaled6Nullable(decimal? value) =>
+        value.HasValue ? ToScaled6(value.Value) : null;
+
+    public static decimal? FromScaled6Nullable(long? scaled) =>
+        scaled.HasValue ? FromScaled6(scaled.Value) : null;
+
+    /// <summary>
+    /// 消除 Excel OpenXML IEEE 754 double 序列化尾数伪影（如 12.300000000000001 -> 12.3）。
+    /// </summary>
+    public static decimal NormalizeExcelDouble(double rawValue)
+    {
+        if (double.IsNaN(rawValue) || double.IsInfinity(rawValue))
+        {
+            throw new ArgumentOutOfRangeException(nameof(rawValue), "Excel 数值不能为 NaN 或无穷大。");
+        }
+
+        string cleaned = rawValue.ToString("G15", CultureInfo.InvariantCulture);
+        return decimal.Parse(cleaned, NumberStyles.Float, CultureInfo.InvariantCulture);
+    }
+
+    /// <summary>
+    /// 尝试解析税率文本：支持 "13%"、"0.13"、"13" 等常见格式，返回小数形式（如 0.13m）。
+    /// </summary>
+    public static bool TryParseTaxRate(string? raw, out decimal taxRate)
+    {
+        taxRate = 0m;
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            return false;
+        }
+
+        string trimmed = raw.Trim().Replace("％", "%");
+        bool hasPercent = trimmed.EndsWith('%');
+        if (hasPercent)
+        {
+            trimmed = trimmed[..^1].Trim();
+        }
+
+        if (!decimal.TryParse(trimmed, NumberStyles.Number, CultureInfo.InvariantCulture, out decimal parsed))
+        {
+            return false;
+        }
+
+        if (parsed < 0m)
+        {
+            return false;
+        }
+
+        if (hasPercent)
+        {
+            if (parsed > 100m)
+            {
+                return false;
+            }
+
+            taxRate = parsed / 100m;
+            return true;
+        }
+
+        if (parsed > 1m && parsed <= 100m)
+        {
+            taxRate = parsed / 100m;
+            return true;
+        }
+
+        if (parsed <= 1m)
+        {
+            taxRate = parsed;
+            return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>去除小数尾部多余 0 的精确字符串表达（用于保存未舍入单件含税价快照）。</summary>
+    public static string FormatExact(decimal value) =>
+        value.ToString("0.############################", CultureInfo.InvariantCulture);
+
+    /// <summary>固定 4 位小数格式化（用于金额展示与核对）。</summary>
+    public static string FormatAmount4(decimal value) =>
+        RoundAmount(value).ToString("F4", CultureInfo.InvariantCulture);
+}

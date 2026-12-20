@@ -1,0 +1,198 @@
+<UserControl x:Class="FinTally.App.Views.MaterialManagementView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml">
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <ProgressBar Grid.Row="0" Height="3" IsIndeterminate="True" Margin="0,0,0,6">
+            <ProgressBar.Style>
+                <Style TargetType="ProgressBar">
+                    <Setter Property="Visibility" Value="Collapsed" />
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding IsBusy}" Value="True">
+                            <Setter Property="Visibility" Value="Visible" />
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </ProgressBar.Style>
+        </ProgressBar>
+
+        <DockPanel Grid.Row="1" Margin="0,0,0,12">
+            <StackPanel DockPanel.Dock="Left">
+                <TextBlock Text="物料价格区间与供应商简称映射" FontSize="22" FontWeight="SemiBold" Foreground="#111827" />
+                <TextBlock Text="{Binding StatusMessage}" FontSize="12.5" Foreground="#6B7280" Margin="0,3,0,0" />
+            </StackPanel>
+
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" IsEnabled="{Binding IsNotBusy}">
+                <ui:Button Content="下载标准物料表模板" Command="{Binding ExportMaterialTemplateCommand}" Margin="0,0,8,0" />
+                <ui:Button Content="导入物料价格表 (.xlsx)" Appearance="Primary" Command="{Binding ImportMaterialFileCommand}" />
+            </StackPanel>
+        </DockPanel>
+
+        <TabControl Grid.Row="2">
+            <TabItem Header="物料价格有效区间库（支持单价补录与编辑）">
+                <Grid Margin="0,10,0,0">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+
+                    <Border Grid.Row="0" Background="#F9FAFB" BorderBrush="#E5E7EB" BorderThickness="1" CornerRadius="8" Padding="10" Margin="0,0,0,8">
+                        <WrapPanel VerticalAlignment="Center" IsEnabled="{Binding IsNotBusy}">
+                            <StackPanel Orientation="Horizontal" Margin="0,0,12,0" VerticalAlignment="Center">
+                                <TextBlock Text="供应商：" VerticalAlignment="Center" Foreground="#4B5563" />
+                                <ComboBox Width="200" ItemsSource="{Binding SupplierFilterOptions}" SelectedItem="{Binding SelectedSupplierFilter}" DisplayMemberPath="DisplayName" />
+                            </StackPanel>
+
+                            <StackPanel Orientation="Horizontal" Margin="0,0,12,0" VerticalAlignment="Center">
+                                <TextBlock Text="关键词：" VerticalAlignment="Center" Foreground="#4B5563" />
+                                <TextBox Width="170" Text="{Binding Keyword, UpdateSourceTrigger=PropertyChanged}" ToolTip="搜索规格型号、货品名称或供应商" />
+                            </StackPanel>
+
+                            <CheckBox Content="显示已作废行" IsChecked="{Binding IncludeVoided}" VerticalAlignment="Center" Margin="0,0,14,0" />
+
+                            <ui:Button Content="查询" Appearance="Primary" Command="{Binding QueryRulesCommand}" />
+                        </WrapPanel>
+                    </Border>
+
+                    <!-- P1-1 选中价格规则快捷编辑/补价/作废/删除栏 -->
+                    <Border Grid.Row="1" Background="#EFF6FF" BorderBrush="#BFDBFE" BorderThickness="1" CornerRadius="8" Padding="10,8" Margin="0,0,0,8">
+                        <WrapPanel VerticalAlignment="Center" IsEnabled="{Binding IsNotBusy}">
+                            <TextBlock Text="编辑选中规则：" FontWeight="SemiBold" Foreground="#1E40AF" VerticalAlignment="Center" Margin="0,0,8,4" />
+                            <TextBlock Text="{Binding SelectedRule.SpecCode, FallbackValue=请点击下方规则行}" Foreground="#1E3A8A" VerticalAlignment="Center" Margin="0,0,12,4" />
+
+                            <ComboBox Width="125" ItemsSource="{Binding PricingModeOptions}" SelectedItem="{Binding EditPricingMode}" DisplayMemberPath="DisplayName" Margin="0,0,8,4" />
+
+                            <TextBlock Text="图重:" VerticalAlignment="Center" Foreground="#1E3A8A" Margin="0,0,3,4" />
+                            <TextBox Width="65" Text="{Binding EditDrawingWeightText, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,8,4" />
+
+                            <TextBlock Text="批准单价:" VerticalAlignment="Center" Foreground="#1E3A8A" Margin="0,0,3,4" />
+                            <TextBox Width="75" Text="{Binding EditUnitPriceText, UpdateSourceTrigger=PropertyChanged}" ToolTip="留空表示待批价格" Margin="0,0,8,4" />
+
+                            <TextBlock Text="税率:" VerticalAlignment="Center" Foreground="#1E3A8A" Margin="0,0,3,4" />
+                            <TextBox Width="55" Text="{Binding EditTaxRateText, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,8,4" />
+
+                            <TextBlock Text="区间:" VerticalAlignment="Center" Foreground="#1E3A8A" Margin="0,0,3,4" />
+                            <DatePicker Width="108" SelectedDate="{Binding EditEffFrom}" Margin="0,0,3,4" />
+                            <TextBlock Text="~" VerticalAlignment="Center" Margin="0,0,3,4" />
+                            <DatePicker Width="108" SelectedDate="{Binding EditEffTo}" Margin="0,0,8,4" />
+
+                            <ui:Button Content="保存修改" Appearance="Primary" Command="{Binding SaveRuleEditCommand}" Margin="0,0,6,4" />
+                            <ui:Button Content="作废/恢复" Command="{Binding ToggleRuleVoidedCommand}" Margin="0,0,6,4" />
+                            <ui:Button Content="删除" Appearance="Danger" Command="{Binding DeleteSelectedRuleCommand}" Margin="0,0,0,4" />
+                        </WrapPanel>
+                    </Border>
+
+                    <DataGrid Grid.Row="2"
+                              ItemsSource="{Binding PriceRules}"
+                              SelectedItem="{Binding SelectedRule}"
+                              AutoGenerateColumns="False"
+                              IsReadOnly="True"
+                              EnableRowVirtualization="True"
+                              VirtualizingPanel.IsVirtualizing="True"
+                              VirtualizingPanel.VirtualizationMode="Recycling"
+                              HeadersVisibility="Column"
+                              GridLinesVisibility="Horizontal"
+                              BorderBrush="#E5E7EB"
+                              RowHeight="30">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="规则ID" Binding="{Binding RuleId}" Width="60" />
+                            <DataGridTextColumn Header="供应商" Binding="{Binding SupplierName}" Width="165" />
+                            <DataGridTextColumn Header="规格型号(图号)" Binding="{Binding RawSpecText}" Width="160" />
+                            <DataGridTextColumn Header="货品名称" Binding="{Binding MaterialName}" Width="140" />
+                            <DataGridTextColumn Header="计价方式" Binding="{Binding PricingMode}" Width="110" />
+                            <DataGridTextColumn Header="图纸重量(kg)" Binding="{Binding DrawingWeight}" Width="90" />
+                            <DataGridTextColumn Header="批准含税价" Binding="{Binding UnitPrice}" Width="90" />
+                            <DataGridTextColumn Header="税率" Binding="{Binding TaxRate, StringFormat=P0}" Width="60" />
+                            <DataGridTextColumn Header="起始日期" Binding="{Binding EffectiveFrom, StringFormat=yyyy-MM-dd}" Width="92" />
+                            <DataGridTextColumn Header="终止日期" Binding="{Binding EffectiveTo, StringFormat=yyyy-MM-dd}" Width="92" />
+                            <DataGridCheckBoxColumn Header="作废" Binding="{Binding IsVoided}" Width="50" />
+                            <DataGridTextColumn Header="备注" Binding="{Binding PriceRemark}" Width="*" />
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </Grid>
+            </TabItem>
+
+            <TabItem Header="供应商档案、简称别名与重复合并">
+                <Grid Margin="0,12,0,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="1.2*" />
+                        <ColumnDefinition Width="16" />
+                        <ColumnDefinition Width="1*" />
+                    </Grid.ColumnDefinitions>
+
+                    <DockPanel Grid.Column="0">
+                        <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,10" IsEnabled="{Binding IsNotBusy}">
+                            <TextBox Width="280"
+                                     Text="{Binding NewSupplierCanonicalName, UpdateSourceTrigger=PropertyChanged}"
+                                     ToolTip="输入供应商工商全称，例如：诸城市盛祥机械有限公司"
+                                     Margin="0,0,8,0" />
+                            <ui:Button Content="新增供应商全称" Appearance="Primary" Command="{Binding AddSupplierCommand}" />
+                        </StackPanel>
+
+                        <DataGrid ItemsSource="{Binding Suppliers}"
+                                  SelectedItem="{Binding SelectedSupplierForAlias}"
+                                  AutoGenerateColumns="False"
+                                  IsReadOnly="True"
+                                  HeadersVisibility="Column"
+                                  GridLinesVisibility="Horizontal"
+                                  BorderBrush="#E5E7EB"
+                                  RowHeight="30">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="供应商工商全称（目标保留）" Binding="{Binding CanonicalName}" Width="*" />
+                                <DataGridTextColumn Header="已绑定简称数" Binding="{Binding Aliases.Count}" Width="105" />
+                            </DataGrid.Columns>
+                        </DataGrid>
+                    </DockPanel>
+
+                    <Border Grid.Column="2" Background="#F9FAFB" BorderBrush="#E5E7EB" BorderThickness="1" CornerRadius="8" Padding="16">
+                        <DockPanel IsEnabled="{Binding IsNotBusy}">
+                            <StackPanel DockPanel.Dock="Top" Margin="0,0,0,12">
+                                <TextBlock Text="当前选中供应商简称映射" FontSize="15" FontWeight="SemiBold" Foreground="#111827" />
+                                <TextBlock Text="{Binding SelectedSupplierForAlias.CanonicalName, FallbackValue=请在左侧选择供应商}"
+                                           FontSize="13"
+                                           Foreground="#2563EB"
+                                           Margin="0,4,0,10" />
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBox Width="185"
+                                             Text="{Binding NewAliasName, UpdateSourceTrigger=PropertyChanged}"
+                                             ToolTip="输入物料表中的简称，如：盛祥机械"
+                                             Margin="0,0,8,0" />
+                                    <ui:Button Content="绑定简称" Appearance="Primary" Command="{Binding BindAliasCommand}" />
+                                </StackPanel>
+                            </StackPanel>
+
+                            <!-- P1-2 合并重复供应商操作区 -->
+                            <Border DockPanel.Dock="Bottom" Background="#FFFBEB" BorderBrush="#FDE68A" BorderThickness="1" CornerRadius="6" Padding="10" Margin="0,12,0,0">
+                                <StackPanel>
+                                    <TextBlock Text="合并重复供应商（归并至当前选中全称）" FontSize="12.5" FontWeight="SemiBold" Foreground="#92400E" Margin="0,0,0,6" />
+                                    <StackPanel Orientation="Horizontal">
+                                        <ComboBox Width="210" ItemsSource="{Binding Suppliers}" SelectedItem="{Binding SourceSupplierToMerge}" DisplayMemberPath="CanonicalName" Margin="0,0,8,0" />
+                                        <ui:Button Content="合并进当前供应商" Appearance="Danger" Command="{Binding MergeSuppliersCommand}" />
+                                    </StackPanel>
+                                </StackPanel>
+                            </Border>
+
+                            <ui:Button DockPanel.Dock="Bottom"
+                                       Content="解除选中简称映射"
+                                       Command="{Binding RemoveAliasCommand}"
+                                       HorizontalAlignment="Right"
+                                       Margin="0,8,0,0" />
+
+                            <ListBox ItemsSource="{Binding SelectedSupplierAliases}"
+                                     SelectedItem="{Binding SelectedAliasToRemove}"
+                                     BorderBrush="#E5E7EB"
+                                     Background="#FFFFFF" />
+                        </DockPanel>
+                    </Border>
+                </Grid>
+            </TabItem>
+        </TabControl>
+    </Grid>
+</UserControl>

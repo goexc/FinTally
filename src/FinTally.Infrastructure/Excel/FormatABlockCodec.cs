@@ -1,0 +1,573 @@
+using ClosedXML.Excel;
+using FinTally.Application.Abstractions;
+using FinTally.Application.Models;
+using FinTally.Domain.ValueObjects;
+
+namespace FinTally.Infrastructure.Excel;
+
+/// <summary>
+/// 附件 3（格式 A）统一单据区块编解码器。
+/// 导出：无论单张还是多张单号，严格还原「采购开单标题 + 2行元信息表头 + 14列明细 + 合计行」，
+///       多张单号在同 Sheet 内依次纵向拼接（空 2 行分隔），所有金额（含单据头与合计行）统一保留 4 位小数。
+/// 解析：支持读取供应商回传的单/多单据格式 A 文件，供功能 4 对账直接复用。
+/// </summary>
+public sealed class FormatABlockCodec : IFormatAExcelCodec
+{
+    private static readonly string[] ColumnHeaders =
+    [
+        "仓库名称",
+        "货品名称",
+        "规格",
+        "单位",
+        "数量",
+        "含税单价",
+        "金额",
+        "税额",
+        "价税合计",
+        "引用单号",
+        "送货重量",
+        "图纸重量",
+        "公斤价",
+        "送货重量-\n图纸重量"
+    ];
+
+    private static readonly double[] ColumnWidths =
+    [
+        12, 22, 24, 7, 11, 13, 15, 13, 15, 19, 11, 11, 11, 13
+    ];
+
+    public Task ExportAsync(
+        string outputPath,
+        IReadOnlyList<FormatAVoucherBlock> vouchers,
+        CancellationToken ct = default)
+    {
+        return Task.Run(() => ExportInternal(outputPath, vouchers, ct), ct);
+    }
+
+    public Task<ParsedFormatAWorkbook> ParseAsync(string filePath, CancellationToken ct = default)
+    {
+        return Task.Run(() => ParseInternal(filePath, ct), ct);
+    }
+
+    private static void ExportInternal(
+        string outputPath,
+        IReadOnlyList<FormatAVoucherBlock> vouchers,
+        CancellationToken ct)
+    {
+        string? dir = Path.GetDirectoryName(Path.GetFullPath(outputPath));
+        if (!string.IsNullOrEmpty(dir))
+        {
+            Directory.CreateDirectory(dir);
+        }
+
+        using var wb = new XLWorkbook();
+        IXLWorksheet ws = wb.Worksheets.Add("采购开单");
+        ws.Style.Font.FontName = "宋体";
+        ws.Style.Font.FontSize = 10;
+
+        int row = 1;
+        foreach (FormatAVoucherBlock voucher in vouchers)
+        {
+            ct.ThrowIfCancellationRequested();
+
+            bool hasAnyCalculated = voucher.Items.Any(i => i.GrossAmount.HasValue);
+            decimal totalQty = voucher.Items.Sum(i => i.Quantity);
+            decimal totalNet = hasAnyCalculated ? FinanceMath.RoundAmount(voucher.Items.Sum(i => i.NetAmount ?? 0m)) : 0m;
+            decimal totalTax = hasAnyCalculated ? FinanceMath.RoundAmount(voucher.Items.Sum(i => i.TaxAmount ?? 0m)) : 0m;
+            decimal totalGross = hasAnyCalculated ? FinanceMath.RoundAmount(voucher.Items.Sum(i => i.GrossAmount ?? 0m)) : 0m;
+
+            // 第 1 行：采购开单标题（合并 A..N）
+            IXLRange titleRange = ws.Range(row, 1, row, 14);
+            titleRange.Merge();
+            ws.Cell(row, 1).Value = "采购开单";
+            titleRange.Style.Font.Bold = true;
+            titleRange.Style.Font.FontSize = 13;
+            titleRange.Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
+            titleRange.Style.Alignment.Vertical = XLAlignmentVerticalValues.Center;
+            ws.Row(row).Height = 24;
+            row++;
+
+            // 第 2 行：日期 / 单号 / 发票号
+            ws.Cell(row, 1).Value = "日期";
+            ws.Range(row, 2, row, 4).Merge();
+            SetTextCell(ws.Cell(row, 2), voucher.DocDate.ToString("yyyy-MM-dd"));
+
+            ws.Cell(row, 5).Value = "单号";
+            ws.Range(row, 6, row, 8).Merge();
+            SetTextCell(ws.Cell(row, 6), voucher.DocNo);
+
+            ws.Cell(row, 9).Value = "发票号";
+            ws.Range(row, 10, row, 14).Merge();
+            SetTextCell(ws.Cell(row, 10), voucher.InvoiceNo ?? string.Empty);
+            StyleMetaRow(ws.Range(row, 1, row, 14));
+            ws.Row(row).Height = 20;
+            row++;
+
+            // 第 3 行：单据类型 / 供应商 / 价税合计（4位小数）
+            ws.Cell(row, 1).Value = "单据类型";
+            ws.Range(row, 2, row, 4).Merge();
+            SetTextCell(ws.Cell(row, 2), voucher.DocType ?? string.Empty);
+
+            ws.Cell(row, 5).Value = "供应商";
+            ws.Range(row, 6, row, 8).Merge();
+            SetTextCell(ws.Cell(row, 6), voucher.SupplierName);
+
+            ws.Cell(row, 9).Value = "价税合计";
+            ws.Range(row, 10, row, 14).Merge();
+            if (hasAnyCalculated)
+            {
+                ws.Cell(row, 10).Value = totalGross;
+                ws.Cell(row, 10).Style.NumberFormat.Format = "#,##0.0000";
+                ws.Cell(row, 10).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
+                ws.Cell(row, 10).Style.Font.Bold = true;
+            }
+
+            StyleMetaRow(ws.Range(row, 1, row, 14));
+            ws.Row(row).Height = 20;
+            row++;
+
+            // 第 4 行：14 列固定明细表头
+            for (int c = 0; c < ColumnHeaders.Length; c++)
+            {
+                IXLCell headerCell = ws.Cell(row, c + 1);
+                headerCell.Value = ColumnHeaders[c];
+                headerCell.Style.Font.Bold = true;
+                headerCell.Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
+                headerCell.Style.Alignment.Vertical = XLAlignmentVerticalValues.Center;
+                headerCell.Style.Alignment.WrapText = true;
+                headerCell.Style.Fill.BackgroundColor = XLColor.FromHtml("#F2F4F7");
+            }
+
+            ApplyThinBorders(ws.Range(row, 1, row, 14));
+            ws.Row(row).Height = 26;
+            row++;
+
+            // 明细数据行
+            int dataStartRow = row;
+            foreach (FormatAItemRow item in voucher.Items)
+            {
+                SetTextCell(ws.Cell(row, 1), item.WarehouseName ?? string.Empty);
+                SetTextCell(ws.Cell(row, 2), item.MaterialName);
+                SetTextCell(ws.Cell(row, 3), item.Spec);
+                SetTextCell(ws.Cell(row, 4), item.Unit);
+                ws.Cell(row, 4).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
+
+                SetNumberCell(ws.Cell(row, 5), item.Quantity, "0.######");
+
+                if (item.TaxInclusiveUnitPrice.HasValue)
+                {
+                    SetNumberCell(ws.Cell(row, 6), item.TaxInclusiveUnitPrice.Value, "0.########");
+                }
+
+                if (item.NetAmount.HasValue)
+                {
+                    SetNumberCell(ws.Cell(row, 7), item.NetAmount.Value, "#,##0.0000");
+                }
+
+                if (item.TaxAmount.HasValue)
+                {
+                    SetNumberCell(ws.Cell(row, 8), item.TaxAmount.Value, "#,##0.0000");
+                }
+
+                if (item.GrossAmount.HasValue)
+                {
+                    SetNumberCell(ws.Cell(row, 9), item.GrossAmount.Value, "#,##0.0000");
+                }
+
+                SetTextCell(ws.Cell(row, 10), item.RefDocNo);
+
+                if (item.DeliveryWeight.HasValue)
+                {
+                    SetNumberCell(ws.Cell(row, 11), item.DeliveryWeight.Value, "0.######");
+                }
+
+                if (item.DrawingWeight.HasValue)
+                {
+                    SetNumberCell(ws.Cell(row, 12), item.DrawingWeight.Value, "0.######");
+                }
+
+                if (item.PricePerKg.HasValue)
+                {
+                    SetNumberCell(ws.Cell(row, 13), item.PricePerKg.Value, "0.######");
+                }
+
+                if (item.UnitWeightDeviation.HasValue)
+                {
+                    SetNumberCell(ws.Cell(row, 14), item.UnitWeightDeviation.Value, "0.######");
+                }
+
+                ws.Row(row).Height = 19;
+                row++;
+            }
+
+            if (row > dataStartRow)
+            {
+                ApplyThinBorders(ws.Range(dataStartRow, 1, row - 1, 14));
+            }
+
+            // 区块合计行（全部金额统一保留 4 位小数）
+            ws.Cell(row, 1).Value = "合计";
+            ws.Cell(row, 1).Style.Font.Bold = true;
+            ws.Cell(row, 1).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
+
+            SetNumberCell(ws.Cell(row, 5), totalQty, "0.######");
+            ws.Cell(row, 5).Style.Font.Bold = true;
+
+            if (hasAnyCalculated)
+            {
+                SetNumberCell(ws.Cell(row, 7), totalNet, "#,##0.0000");
+                ws.Cell(row, 7).Style.Font.Bold = true;
+
+                SetNumberCell(ws.Cell(row, 8), totalTax, "#,##0.0000");
+                ws.Cell(row, 8).Style.Font.Bold = true;
+
+                SetNumberCell(ws.Cell(row, 9), totalGross, "#,##0.0000");
+                ws.Cell(row, 9).Style.Font.Bold = true;
+            }
+
+            IXLRange totalRange = ws.Range(row, 1, row, 14);
+            totalRange.Style.Fill.BackgroundColor = XLColor.FromHtml("#FAFAFA");
+            ApplyThinBorders(totalRange);
+            ws.Row(row).Height = 20;
+
+            // 多单号同 Sheet 纵向拼接，区块之间空 2 行
+            row += 3;
+        }
+
+        for (int c = 0; c < ColumnWidths.Length; c++)
+        {
+            ws.Column(c + 1).Width = ColumnWidths[c];
+        }
+
+        wb.SaveAs(outputPath);
+    }
+
+    private static ParsedFormatAWorkbook ParseInternal(string filePath, CancellationToken ct)
+    {
+        (XLWorkbook workbook, string sha256) = ExcelCellHelper.OpenWorkbookReadOnly(filePath);
+        using (workbook)
+        {
+            var vouchers = new List<FormatAVoucherBlock>();
+            var warnings = new List<string>();
+
+            foreach (IXLWorksheet ws in workbook.Worksheets)
+            {
+                ct.ThrowIfCancellationRequested();
+                IXLRange? used = ws.RangeUsed();
+                if (used is null) continue;
+
+                int firstRow = used.FirstRow().RowNumber();
+                int lastRow = used.LastRow().RowNumber();
+                int maxCol = Math.Max(used.LastColumn().ColumnNumber(), 14);
+
+                bool inItems = false;
+                FormatAVoucherBuilder? current = null;
+                FormatAColMap? map = null;
+
+                for (int r = firstRow; r <= lastRow; r++)
+                {
+                    ct.ThrowIfCancellationRequested();
+                    var cells = ReadNonEmpty(ws, r, maxCol);
+                    if (cells.Count == 0) continue;
+
+                    if (cells.Count <= 2 && cells.Any(c => c.Text == "采购开单"))
+                    {
+                        FinalizeFormatAVoucher(current, vouchers, warnings);
+                        current = new FormatAVoucherBuilder();
+                        map = null;
+                        inItems = false;
+                        continue;
+                    }
+
+                    if (!inItems && current is not null)
+                    {
+                        if (TryBuildFormatAMap(cells, out FormatAColMap detected))
+                        {
+                            map = detected;
+                            inItems = true;
+                        }
+                        else
+                        {
+                            ParseFormatAHeaderRow(ws, r, maxCol, cells, current);
+                        }
+
+                        continue;
+                    }
+
+                    if (inItems && current is not null && map is not null)
+                    {
+                        if (cells[0].Text is "合计" or "总计" or "小计")
+                        {
+                            FinalizeFormatAVoucher(current, vouchers, warnings);
+                            current = null;
+                            map = null;
+                            inItems = false;
+                            continue;
+                        }
+
+                        // 兼容无合计行直接遇到下一个单据元信息
+                        if (cells.Any(c => c.Text == "日期") && cells.Any(c => c.Text == "单号"))
+                        {
+                            FinalizeFormatAVoucher(current, vouchers, warnings);
+                            current = new FormatAVoucherBuilder();
+                            map = null;
+                            inItems = false;
+                            ParseFormatAHeaderRow(ws, r, maxCol, cells, current);
+                            continue;
+                        }
+
+                        FormatAItemRow? item = ParseFormatAItem(ws, r, map, warnings);
+                        if (item is not null)
+                        {
+                            current.Items.Add(item);
+                        }
+                    }
+                    else if (current is null && cells.Any(c => c.Text == "日期") && cells.Any(c => c.Text == "单号"))
+                    {
+                        current = new FormatAVoucherBuilder();
+                        ParseFormatAHeaderRow(ws, r, maxCol, cells, current);
+                    }
+                }
+
+                FinalizeFormatAVoucher(current, vouchers, warnings);
+            }
+
+            if (vouchers.Count == 0)
+            {
+                warnings.Add("未在文件中识别到符合格式 A 规范的「采购开单」数据区块。");
+            }
+
+            return new ParsedFormatAWorkbook(filePath, Path.GetFileName(filePath), sha256, vouchers, warnings);
+        }
+    }
+
+    private static List<(int Col, string Text)> ReadNonEmpty(IXLWorksheet ws, int row, int maxCol)
+    {
+        var list = new List<(int Col, string Text)>();
+        for (int c = 1; c <= maxCol; c++)
+        {
+            string text = ExcelCellHelper.ReadNormalizedHeader(ws.Cell(row, c));
+            if (!string.IsNullOrEmpty(text))
+            {
+                list.Add((c, text));
+            }
+        }
+
+        return list;
+    }
+
+    private static void ParseFormatAHeaderRow(
+        IXLWorksheet ws,
+        int row,
+        int maxCol,
+        List<(int Col, string Text)> cells,
+        FormatAVoucherBuilder builder)
+    {
+        foreach ((int col, string label) in cells)
+        {
+            switch (label)
+            {
+                case "日期":
+                    IXLCell? dCell = ExcelCellHelper.FindAdjacentCell(ws, row, col, maxCol);
+                    if (dCell is not null && ExcelCellHelper.TryReadDateOnly(dCell, out DateOnly dt))
+                    {
+                        builder.DocDate = dt;
+                    }
+
+                    break;
+                case "单号":
+                    builder.DocNo = TextNormalizer.NormalizeDisplay(ExcelCellHelper.FindAdjacentValue(ws, row, col, maxCol));
+                    break;
+                case "发票号":
+                    string inv = ExcelCellHelper.FindAdjacentValue(ws, row, col, maxCol);
+                    if (!string.IsNullOrEmpty(inv)) builder.InvoiceNo = TextNormalizer.NormalizeDisplay(inv);
+                    break;
+                case "单据类型":
+                    string dtType = ExcelCellHelper.FindAdjacentValue(ws, row, col, maxCol);
+                    if (!string.IsNullOrEmpty(dtType)) builder.DocType = TextNormalizer.NormalizeDisplay(dtType);
+                    break;
+                case "供应商":
+                    builder.SupplierName = TextNormalizer.NormalizeSupplierName(ExcelCellHelper.FindAdjacentValue(ws, row, col, maxCol));
+                    break;
+                case "价税合计":
+                    IXLCell? gCell = ExcelCellHelper.FindAdjacentCell(ws, row, col, maxCol);
+                    if (gCell is not null && ExcelCellHelper.TryReadDecimal(gCell, out decimal declared))
+                    {
+                        builder.DeclaredGrossTotal = FinanceMath.RoundAmount(declared);
+                    }
+
+                    break;
+            }
+        }
+    }
+
+    private static bool TryBuildFormatAMap(List<(int Col, string Text)> cells, out FormatAColMap map)
+    {
+        map = new FormatAColMap();
+        foreach ((int col, string text) in cells)
+        {
+            string key = text.Replace(" ", string.Empty).Replace("\n", string.Empty).Replace("\r", string.Empty);
+            switch (key)
+            {
+                case "仓库名称": map.WarehouseCol = col; break;
+                case "货品名称": map.MaterialNameCol = col; break;
+                case "规格":
+                case "规格型号": map.SpecCol = col; break;
+                case "单位": map.UnitCol = col; break;
+                case "数量": map.QuantityCol = col; break;
+                case "含税单价": map.UnitPriceCol = col; break;
+                case "金额":
+                case "非税金额": map.NetCol = col; break;
+                case "税额": map.TaxCol = col; break;
+                case "价税合计":
+                case "含税金额": map.GrossCol = col; break;
+                case "引用单号": map.RefDocCol = col; break;
+                case "送货重量": map.DeliveryWeightCol = col; break;
+                case "图纸重量": map.DrawingWeightCol = col; break;
+                case "公斤价": map.PricePerKgCol = col; break;
+                case "送货重量-图纸重量":
+                case "偏差重量": map.DeviationCol = col; break;
+            }
+        }
+
+        return map.MaterialNameCol > 0 && map.QuantityCol > 0;
+    }
+
+    private static FormatAItemRow? ParseFormatAItem(
+        IXLWorksheet ws,
+        int row,
+        FormatAColMap map,
+        List<string> warnings)
+    {
+        string matName = TextNormalizer.NormalizeDisplay(ExcelCellHelper.ReadText(ws.Cell(row, map.MaterialNameCol)));
+        string spec = map.SpecCol > 0 ? TextNormalizer.NormalizeDisplay(ExcelCellHelper.ReadText(ws.Cell(row, map.SpecCol))) : string.Empty;
+        if (string.IsNullOrEmpty(matName) && string.IsNullOrEmpty(spec))
+        {
+            return null;
+        }
+
+        // P1-6：严格检查数量单元格解析结果，拒绝静默置 0
+        IXLCell qtyCell = ws.Cell(row, map.QuantityCol);
+        if (!ExcelCellHelper.TryReadDecimal(qtyCell, out decimal qty))
+        {
+            string rawQty = ExcelCellHelper.ReadText(qtyCell);
+            warnings.Add($"格式 A 第 {row} 行（{matName} / {spec}）数量单元格为空或格式非法：「{rawQty}」，已按 0 读取，请核实源表！");
+        }
+
+        return new FormatAItemRow(
+            SourceRowNo: row,
+            WarehouseName: map.WarehouseCol > 0 ? NullIfEmpty(ExcelCellHelper.ReadText(ws.Cell(row, map.WarehouseCol))) : null,
+            MaterialName: matName,
+            Spec: spec,
+            Unit: map.UnitCol > 0 ? DefaultIfEmpty(ExcelCellHelper.ReadText(ws.Cell(row, map.UnitCol)), "件") : "件",
+            Quantity: qty,
+            TaxInclusiveUnitPrice: ReadOptionalDecimal(ws, row, map.UnitPriceCol),
+            NetAmount: ReadOptionalDecimal(ws, row, map.NetCol),
+            TaxAmount: ReadOptionalDecimal(ws, row, map.TaxCol),
+            GrossAmount: ReadOptionalDecimal(ws, row, map.GrossCol),
+            RefDocNo: map.RefDocCol > 0 ? TextNormalizer.NormalizeDisplay(ExcelCellHelper.ReadText(ws.Cell(row, map.RefDocCol))) : string.Empty,
+            DeliveryWeight: ReadOptionalDecimal(ws, row, map.DeliveryWeightCol),
+            DrawingWeight: ReadOptionalDecimal(ws, row, map.DrawingWeightCol),
+            PricePerKg: ReadOptionalDecimal(ws, row, map.PricePerKgCol),
+            UnitWeightDeviation: ReadOptionalDecimal(ws, row, map.DeviationCol));
+    }
+
+    private static void FinalizeFormatAVoucher(
+        FormatAVoucherBuilder? builder,
+        List<FormatAVoucherBlock> output,
+        List<string> warnings)
+    {
+        if (builder is null || builder.Items.Count == 0)
+        {
+            return;
+        }
+
+        if (builder.DeclaredGrossTotal.HasValue && builder.Items.Any(i => i.GrossAmount.HasValue))
+        {
+            decimal sumGross = FinanceMath.RoundAmount(builder.Items.Sum(i => i.GrossAmount ?? 0m));
+            if (sumGross != builder.DeclaredGrossTotal.Value)
+            {
+                warnings.Add(
+                    $"格式 A 单据 {builder.DocNo} 表头价税合计（{FinanceMath.FormatAmount4(builder.DeclaredGrossTotal.Value)}）与明细之和（{FinanceMath.FormatAmount4(sumGross)}）不一致。");
+            }
+        }
+
+        output.Add(new FormatAVoucherBlock(
+            builder.DocNo,
+            builder.DocDate,
+            builder.DocType,
+            builder.SupplierName,
+            builder.InvoiceNo,
+            builder.DeclaredGrossTotal,
+            builder.Items));
+    }
+
+    private static decimal? ReadOptionalDecimal(IXLWorksheet ws, int row, int col)
+    {
+        if (col <= 0) return null;
+        return ExcelCellHelper.TryReadDecimal(ws.Cell(row, col), out decimal val) ? val : null;
+    }
+
+    private static string? NullIfEmpty(string value) =>
+        string.IsNullOrWhiteSpace(value) ? null : TextNormalizer.NormalizeDisplay(value);
+
+    private static string DefaultIfEmpty(string value, string fallback) =>
+        string.IsNullOrWhiteSpace(value) ? fallback : TextNormalizer.NormalizeDisplay(value);
+
+    private static void SetTextCell(IXLCell cell, string value)
+    {
+        cell.Style.NumberFormat.Format = "@";
+        cell.Value = value;
+        cell.Style.Alignment.Vertical = XLAlignmentVerticalValues.Center;
+    }
+
+    private static void SetNumberCell(IXLCell cell, decimal value, string format)
+    {
+        cell.Value = value;
+        cell.Style.NumberFormat.Format = format;
+        cell.Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Right;
+        cell.Style.Alignment.Vertical = XLAlignmentVerticalValues.Center;
+    }
+
+    private static void StyleMetaRow(IXLRange range)
+    {
+        range.Style.Alignment.Vertical = XLAlignmentVerticalValues.Center;
+        range.Style.Border.OutsideBorder = XLBorderStyleValues.Thin;
+        range.Style.Border.InsideBorder = XLBorderStyleValues.Hair;
+    }
+
+    private static void ApplyThinBorders(IXLRange range)
+    {
+        range.Style.Border.OutsideBorder = XLBorderStyleValues.Thin;
+        range.Style.Border.InsideBorder = XLBorderStyleValues.Thin;
+    }
+
+    private sealed class FormatAVoucherBuilder
+    {
+        public string DocNo { get; set; } = string.Empty;
+        public DateOnly DocDate { get; set; }
+        public string? DocType { get; set; }
+        public string SupplierName { get; set; } = string.Empty;
+        public string? InvoiceNo { get; set; }
+        public decimal? DeclaredGrossTotal { get; set; }
+        public List<FormatAItemRow> Items { get; } = [];
+    }
+
+    private sealed class FormatAColMap
+    {
+        public int WarehouseCol { get; set; } = -1;
+        public int MaterialNameCol { get; set; } = -1;
+        public int SpecCol { get; set; } = -1;
+        public int UnitCol { get; set; } = -1;
+        public int QuantityCol { get; set; } = -1;
+        public int UnitPriceCol { get; set; } = -1;
+        public int NetCol { get; set; } = -1;
+        public int TaxCol { get; set; } = -1;
+        public int GrossCol { get; set; } = -1;
+        public int RefDocCol { get; set; } = -1;
+        public int DeliveryWeightCol { get; set; } = -1;
+        public int DrawingWeightCol { get; set; } = -1;
+        public int PricePerKgCol { get; set; } = -1;
+        public int DeviationCol { get; set; } = -1;
+    }
+}

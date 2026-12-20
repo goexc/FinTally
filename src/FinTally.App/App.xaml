@@ -1,0 +1,35 @@
+﻿<Application x:Class="FinTally.App.App"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+             xmlns:vm="clr-namespace:FinTally.App.ViewModels"
+             xmlns:views="clr-namespace:FinTally.App.Views"
+             ShutdownMode="OnExplicitShutdown">
+    <Application.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ui:ThemesDictionary Theme="Light" />
+                <ui:ControlsDictionary />
+            </ResourceDictionary.MergedDictionaries>
+
+            <DataTemplate DataType="{x:Type vm:DashboardViewModel}">
+                <views:DashboardView />
+            </DataTemplate>
+            <DataTemplate DataType="{x:Type vm:PurchaseManagementViewModel}">
+                <views:PurchaseManagementView />
+            </DataTemplate>
+            <DataTemplate DataType="{x:Type vm:MaterialManagementViewModel}">
+                <views:MaterialManagementView />
+            </DataTemplate>
+            <DataTemplate DataType="{x:Type vm:AccountingCenterViewModel}">
+                <views:AccountingCenterView />
+            </DataTemplate>
+            <DataTemplate DataType="{x:Type vm:ReconciliationWorkbenchViewModel}">
+                <views:ReconciliationWorkbenchView />
+            </DataTemplate>
+            <DataTemplate DataType="{x:Type vm:SettingsBackupViewModel}">
+                <views:SettingsBackupView />
+            </DataTemplate>
+        </ResourceDictionary>
+    </Application.Resources>
+</Application>

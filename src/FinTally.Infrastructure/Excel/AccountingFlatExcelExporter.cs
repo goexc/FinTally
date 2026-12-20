@@ -1,0 +1,210 @@
+using ClosedXML.Excel;
+using FinTally.Application.Abstractions;
+using FinTally.Application.Models;
+using FinTally.Domain.ValueObjects;
+using MiniExcelLibs;
+
+namespace FinTally.Infrastructure.Excel;
+
+/// <summary>
+/// 功能 3 财务核算明细平铺汇总表导出器（P1-12 分级流式优化）：
+/// - ≤ 10,000 行：使用 ClosedXML 输出带边框、冻结表头、自适应列宽的精致财务样式；
+/// - &gt; 10,000 行：自动切换 MiniExcel 流式低内存写入（10 万行级内存恒定低占用、秒级完成）。
+/// </summary>
+public sealed class AccountingFlatExcelExporter : IAccountingFlatExporter
+{
+    private const int StreamingRowThreshold = 10_000;
+
+    public async Task ExportAsync(
+        string outputPath,
+        IReadOnlyList<PurchaseDetailView> details,
+        PurchaseTotalsSummary totals,
+        CancellationToken ct = default)
+    {
+        string? dir = Path.GetDirectoryName(Path.GetFullPath(outputPath));
+        if (!string.IsNullOrEmpty(dir))
+        {
+            Directory.CreateDirectory(dir);
+        }
+
+        if (details.Count > StreamingRowThreshold)
+        {
+            await ExportStreamingMiniExcelAsync(outputPath, details, totals, ct);
+        }
+        else
+        {
+            await Task.Run(() => ExportStyledClosedXml(outputPath, details, totals, ct), ct);
+        }
+    }
+
+    private static async Task ExportStreamingMiniExcelAsync(
+        string outputPath,
+        IReadOnlyList<PurchaseDetailView> details,
+        PurchaseTotalsSummary totals,
+        CancellationToken ct)
+    {
+        IEnumerable<Dictionary<string, object?>> StreamRows()
+        {
+            foreach (PurchaseDetailView item in details)
+            {
+                ct.ThrowIfCancellationRequested();
+                yield return new Dictionary<string, object?>
+                {
+                    ["单号"] = item.DocNo,
+                    ["单据日期"] = item.DocDate.ToString("yyyy-MM-dd"),
+                    ["供应商"] = item.SupplierName,
+                    ["发票号"] = item.InvoiceNo ?? string.Empty,
+                    ["仓库名称"] = item.WarehouseName ?? string.Empty,
+                    ["货品名称"] = item.MaterialName,
+                    ["规格(图号)"] = item.Spec,
+                    ["单位"] = item.Unit,
+                    ["数量"] = item.Quantity,
+                    ["引用单号"] = item.RefDocNo,
+                    ["匹配年月"] = item.RefYearMonth ?? string.Empty,
+                    ["送货重量(kg)"] = item.DeliveryWeight,
+                    ["图纸重量(kg)"] = item.AppliedDrawingWeight,
+                    ["送货重量-图纸重量"] = item.UnitWeightDeviation,
+                    ["超重封顶"] = item.IsOverweightCapped ? "是" : "否",
+                    ["适用公斤/固定价"] = item.AppliedUnitPrice,
+                    ["含税单价(全精度)"] = item.ComputedUnitPriceExact ?? string.Empty,
+                    ["税率"] = item.AppliedTaxRate,
+                    ["金额(非税/4位)"] = item.NetAmount,
+                    ["税额(4位)"] = item.TaxAmount,
+                    ["价税合计(4位)"] = item.GrossAmount,
+                    ["核算状态"] = item.CalcStatus.ToString()
+                };
+            }
+
+            yield return new Dictionary<string, object?>
+            {
+                ["单号"] = "合计",
+                ["单据日期"] = string.Empty,
+                ["供应商"] = string.Empty,
+                ["发票号"] = string.Empty,
+                ["仓库名称"] = string.Empty,
+                ["货品名称"] = string.Empty,
+                ["规格(图号)"] = string.Empty,
+                ["单位"] = string.Empty,
+                ["数量"] = totals.TotalQuantity,
+                ["引用单号"] = string.Empty,
+                ["匹配年月"] = string.Empty,
+                ["送货重量(kg)"] = null,
+                ["图纸重量(kg)"] = null,
+                ["送货重量-图纸重量"] = null,
+                ["超重封顶"] = string.Empty,
+                ["适用公斤/固定价"] = null,
+                ["含税单价(全精度)"] = string.Empty,
+                ["税率"] = null,
+                ["金额(非税/4位)"] = totals.TotalNetAmount,
+                ["税额(4位)"] = totals.TotalTaxAmount,
+                ["价税合计(4位)"] = totals.TotalGrossAmount,
+                ["核算状态"] = string.Empty
+            };
+        }
+
+        await MiniExcel.SaveAsAsync(outputPath, StreamRows(), sheetName: "财务核算明细", overwriteFile: true, cancellationToken: ct);
+    }
+
+    private static void ExportStyledClosedXml(
+        string outputPath,
+        IReadOnlyList<PurchaseDetailView> details,
+        PurchaseTotalsSummary totals,
+        CancellationToken ct)
+    {
+        using var wb = new XLWorkbook();
+        IXLWorksheet ws = wb.Worksheets.Add("财务核算明细");
+        ws.Style.Font.FontName = "Microsoft YaHei";
+        ws.Style.Font.FontSize = 10;
+
+        string[] headers =
+        [
+            "单号", "单据日期", "供应商", "发票号", "仓库名称",
+            "货品名称", "规格(图号)", "单位", "数量", "引用单号", "匹配年月",
+            "送货重量(kg)", "图纸重量(kg)", "送货重量-图纸重量", "超重封顶",
+            "适用公斤/固定价", "含税单价(全精度)", "税率",
+            "金额(非税/4位)", "税额(4位)", "价税合计(4位)", "核算状态"
+        ];
+
+        for (int c = 0; c < headers.Length; c++)
+        {
+            IXLCell cell = ws.Cell(1, c + 1);
+            cell.Value = headers[c];
+            cell.Style.Font.Bold = true;
+            cell.Style.Fill.BackgroundColor = XLColor.FromHtml("#E2E8F0");
+            cell.Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
+        }
+
+        int row = 2;
+        foreach (PurchaseDetailView item in details)
+        {
+            ct.ThrowIfCancellationRequested();
+
+            SetText(ws.Cell(row, 1), item.DocNo);
+            SetText(ws.Cell(row, 2), item.DocDate.ToString("yyyy-MM-dd"));
+            SetText(ws.Cell(row, 3), item.SupplierName);
+            SetText(ws.Cell(row, 4), item.InvoiceNo ?? string.Empty);
+            SetText(ws.Cell(row, 5), item.WarehouseName ?? string.Empty);
+            SetText(ws.Cell(row, 6), item.MaterialName);
+            SetText(ws.Cell(row, 7), item.Spec);
+            SetText(ws.Cell(row, 8), item.Unit);
+            SetNum(ws.Cell(row, 9), item.Quantity, "0.######");
+            SetText(ws.Cell(row, 10), item.RefDocNo);
+            SetText(ws.Cell(row, 11), item.RefYearMonth ?? string.Empty);
+
+            if (item.DeliveryWeight.HasValue) SetNum(ws.Cell(row, 12), item.DeliveryWeight.Value, "0.######");
+            if (item.AppliedDrawingWeight.HasValue) SetNum(ws.Cell(row, 13), item.AppliedDrawingWeight.Value, "0.######");
+            if (item.UnitWeightDeviation.HasValue) SetNum(ws.Cell(row, 14), item.UnitWeightDeviation.Value, "0.######");
+
+            ws.Cell(row, 15).Value = item.IsOverweightCapped ? "是" : "否";
+            ws.Cell(row, 15).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
+
+            if (item.AppliedUnitPrice.HasValue) SetNum(ws.Cell(row, 16), item.AppliedUnitPrice.Value, "0.######");
+            if (!string.IsNullOrEmpty(item.ComputedUnitPriceExact)
+                && decimal.TryParse(item.ComputedUnitPriceExact, System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out decimal exactUp))
+            {
+                SetNum(ws.Cell(row, 17), exactUp, "0.########");
+            }
+
+            if (item.AppliedTaxRate.HasValue) SetNum(ws.Cell(row, 18), item.AppliedTaxRate.Value, "0.00%");
+            if (item.NetAmount.HasValue) SetNum(ws.Cell(row, 19), item.NetAmount.Value, "#,##0.0000");
+            if (item.TaxAmount.HasValue) SetNum(ws.Cell(row, 20), item.TaxAmount.Value, "#,##0.0000");
+            if (item.GrossAmount.HasValue) SetNum(ws.Cell(row, 21), item.GrossAmount.Value, "#,##0.0000");
+
+            SetText(ws.Cell(row, 22), item.CalcStatus.ToString());
+            row++;
+        }
+
+        ws.Cell(row, 1).Value = "合计";
+        ws.Cell(row, 1).Style.Font.Bold = true;
+        SetNum(ws.Cell(row, 9), totals.TotalQuantity, "0.######");
+        SetNum(ws.Cell(row, 19), totals.TotalNetAmount, "#,##0.0000");
+        SetNum(ws.Cell(row, 20), totals.TotalTaxAmount, "#,##0.0000");
+        SetNum(ws.Cell(row, 21), totals.TotalGrossAmount, "#,##0.0000");
+
+        IXLRange totalRowRange = ws.Range(row, 1, row, headers.Length);
+        totalRowRange.Style.Font.Bold = true;
+        totalRowRange.Style.Fill.BackgroundColor = XLColor.FromHtml("#EFF6FF");
+
+        IXLRange fullRange = ws.Range(1, 1, row, headers.Length);
+        fullRange.Style.Border.OutsideBorder = XLBorderStyleValues.Thin;
+        fullRange.Style.Border.InsideBorder = XLBorderStyleValues.Thin;
+
+        ws.SheetView.FreezeRows(1);
+        ws.Columns().AdjustToContents(1, Math.Min(row, 200));
+
+        wb.SaveAs(outputPath);
+    }
+
+    private static void SetText(IXLCell cell, string val)
+    {
+        cell.Style.NumberFormat.Format = "@";
+        cell.Value = val;
+    }
+
+    private static void SetNum(IXLCell cell, decimal val, string fmt)
+    {
+        cell.Value = val;
+        cell.Style.NumberFormat.Format = fmt;
+        cell.Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Right;
+    }
+}
