@@ -44,7 +44,7 @@ ButtonFinish=完成(&F)
 ButtonCancel=取消
 ButtonBrowse=浏览(&R)...
 WelcomeLabel1=欢迎使用 [name] 安装向导
-WelcomeLabel2=即将把 [name/ver] 安装到您的 Windows 电脑。%n%n本软件为纯本地高精度财务核算与对账桌面应用，所有账套数据均存放于本机用户目录，支持离线免联网运行。%n%n建议在继续前关闭正在运行的 FinTally 程序。
+WelcomeLabel2=即将把 [name/ver] 安装到您的 Windows 电脑。%n%n本软件为纯本地高精度财务核算与对账桌面应用，支持程序与账套数据解耦存放（可独立存放于非系统盘并配置外部镜像备份），支持离线免联网运行。%n%n建议在继续前关闭正在运行的 FinTally 程序。
 WizardSelectDir=选择安装位置
 SelectDirDesc=您希望将 [name] 安装在何处？
 SelectDirLabel3=安装程序将把 [name] 安装至以下文件夹。
@@ -91,4 +91,4 @@ begin
   end;
 end;
 
-; 说明：本地账套数据库与热备份存放于 %LocalAppData%\FinTally\，卸载或覆盖升级默认永久保留财务数据，绝不误删。
+; 说明：本地账套数据库与热备份存放于用户独立数据目录（默认 %LocalAppData%\FinTally\，支持迁移至非系统盘如 D:\FinTallyData\ 及配置外部镜像备份），卸载或覆盖升级默认永久保留财务数据，绝不误删。
