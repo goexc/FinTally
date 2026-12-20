@@ -122,7 +122,10 @@ public sealed record ParsedMaterialPriceRow(
     string? ConfirmRemark,
     bool IsVoided,
     string? ValidationError,
-    string? AdvisoryWarning);
+    string? AdvisoryWarning)
+{
+    public string PricingModeDisplay => PricingMode.ToDisplayText();
+}
 
 public sealed record ParsedMaterialWorkbook(
     string FilePath,
@@ -205,7 +208,10 @@ public sealed record MaterialPriceRuleView(
     string? SupplierAgreed,
     string? AgreedAt,
     string? ConfirmRemark,
-    bool IsVoided);
+    bool IsVoided)
+{
+    public string PricingModeDisplay => PricingMode.ToDisplayText();
+}
 
 // ==================== 格式 A 导出与读取模型 ====================
 

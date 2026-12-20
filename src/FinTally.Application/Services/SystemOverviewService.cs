@@ -1,5 +1,6 @@
 using FinTally.Application.Abstractions;
 using FinTally.Application.Models;
+using FinTally.Domain.Enums;
 
 namespace FinTally.Application.Services;
 
@@ -34,10 +35,11 @@ public sealed class SystemOverviewService
                 ? $"，镜像同步告警：{backup.MirrorWarning}"
                 : string.Empty;
         decimal sizeKb = Math.Round(backup.SizeBytes / 1024m, 1, MidpointRounding.AwayFromZero);
+        string reasonDisplay = DomainDisplayLabels.FormatBackupReason(reason);
         await _auditLogRepository.AppendAsync(
             "BACKUP",
             backup.FileName,
-            $"已创建本地热备份：{backup.FileName}（{sizeKb:F1} KB，原因：{reason}{mirrorNote}）",
+            $"已创建本地热备份：{backup.FileName}（{sizeKb:F1} KB，原因：{reasonDisplay}{mirrorNote}）",
             ct);
         return backup;
     }

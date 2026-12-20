@@ -1,6 +1,8 @@
 ﻿<Application x:Class="FinTally.App.App"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:sys="clr-namespace:System;assembly=System.Runtime"
+             xmlns:primitives="clr-namespace:System.Windows.Controls.Primitives;assembly=PresentationFramework"
              xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
              xmlns:vm="clr-namespace:FinTally.App.ViewModels"
              xmlns:views="clr-namespace:FinTally.App.Views"
@@ -11,6 +13,236 @@
                 <ui:ThemesDictionary Theme="Light" />
                 <ui:ControlsDictionary />
             </ResourceDictionary.MergedDictionaries>
+
+            <!-- 紧凑型专业财务工作台控件尺寸令牌（缩小表单控件占位，提升数据明细区域面积占比） -->
+            <sys:Double x:Key="ControlContentThemeFontSize">12.5</sys:Double>
+            <sys:Double x:Key="TextControlThemeMinHeight">27</sys:Double>
+            <Thickness x:Key="TextControlThemePadding">7,3,7,3</Thickness>
+            <Thickness x:Key="ComboBoxPadding">7,3,4,3</Thickness>
+            <sys:Double x:Key="ComboBoxMinHeight">27</sys:Double>
+            <sys:Double x:Key="ComboBoxPopupMinHeight">28</sys:Double>
+            <Thickness x:Key="ButtonPadding">9,3,9,4</Thickness>
+            <Thickness x:Key="CheckBoxPadding">2,2,6,2</Thickness>
+            <sys:Double x:Key="CheckBoxHeight">16</sys:Double>
+            <sys:Double x:Key="CheckBoxWidth">16</sys:Double>
+            <sys:Double x:Key="CheckBoxIconSize">10</sys:Double>
+            <sys:Double x:Key="DatePickerCalendarButtonHeight">22</sys:Double>
+            <sys:Double x:Key="DatePickerCalendarButtonIconSize">13</sys:Double>
+            <sys:Double x:Key="TextBoxClearButtonHeight">20</sys:Double>
+
+            <!-- 表单输入与选择类组件统一紧凑基线（27px 高度） -->
+            <Style TargetType="TextBox" BasedOn="{StaticResource DefaultTextBoxStyle}">
+                <Setter Property="MinHeight" Value="27" />
+                <Setter Property="Padding" Value="7,3,7,3" />
+                <Setter Property="FontSize" Value="12.5" />
+                <Setter Property="VerticalAlignment" Value="Center" />
+                <Setter Property="VerticalContentAlignment" Value="Center" />
+            </Style>
+
+            <Style TargetType="primitives:DatePickerTextBox" BasedOn="{StaticResource DefaultDatePickerTextBoxStyle}">
+                <Setter Property="MinHeight" Value="25" />
+                <Setter Property="FontSize" Value="12.5" />
+                <Setter Property="VerticalContentAlignment" Value="Center" />
+            </Style>
+
+            <Style TargetType="ComboBox" BasedOn="{StaticResource DefaultComboBoxStyle}">
+                <Setter Property="MinHeight" Value="27" />
+                <Setter Property="Padding" Value="7,3,4,3" />
+                <Setter Property="FontSize" Value="12.5" />
+                <Setter Property="VerticalContentAlignment" Value="Center" />
+            </Style>
+
+            <Style TargetType="ComboBoxItem" BasedOn="{StaticResource DefaultComboBoxItemStyle}">
+                <Setter Property="Padding" Value="8,4,8,4" />
+                <Setter Property="FontSize" Value="12.5" />
+                <Setter Property="MinHeight" Value="24" />
+            </Style>
+
+            <!-- 紧凑型 DatePicker 模板（消除默认模板中 PART_Button 24px+12px 导致的 36px 强制高度） -->
+            <Style TargetType="DatePicker" BasedOn="{StaticResource DefaultDatePickerStyle}">
+                <Setter Property="MinHeight" Value="27" />
+                <Setter Property="Height" Value="27" />
+                <Setter Property="FontSize" Value="12.5" />
+                <Setter Property="VerticalContentAlignment" Value="Center" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="DatePicker">
+                            <Grid>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="*" />
+                                    <RowDefinition Height="Auto" />
+                                </Grid.RowDefinitions>
+                                <Grid Grid.Row="0"
+                                      HorizontalAlignment="{TemplateBinding HorizontalAlignment}"
+                                      VerticalAlignment="{TemplateBinding VerticalAlignment}">
+                                    <primitives:DatePickerTextBox x:Name="PART_TextBox"
+                                                                  BorderBrush="{TemplateBinding BorderBrush}"
+                                                                  BorderThickness="{TemplateBinding BorderThickness}"
+                                                                  Foreground="{TemplateBinding Foreground}"
+                                                                  FontFamily="{TemplateBinding FontFamily}"
+                                                                  FontSize="{TemplateBinding FontSize}"
+                                                                  HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                                                  VerticalContentAlignment="Center"
+                                                                  Padding="5,0,22,0"
+                                                                  TabIndex="0"
+                                                                  Tag="{TemplateBinding Border.CornerRadius}"
+                                                                  MinWidth="{TemplateBinding MinWidth}"
+                                                                  MinHeight="{TemplateBinding MinHeight}"
+                                                                  HorizontalAlignment="Stretch"
+                                                                  VerticalAlignment="Stretch"
+                                                                  ContextMenu="{TemplateBinding ContextMenu}"
+                                                                  Focusable="{TemplateBinding Focusable}" />
+                                    <ui:Button x:Name="PART_Button"
+                                               Appearance="Secondary"
+                                               MouseOverBackground="{DynamicResource SubtleFillColorSecondaryBrush}"
+                                               MouseOverBorderBrush="Transparent"
+                                               PressedBackground="{DynamicResource SubtleFillColorTertiaryBrush}"
+                                               PressedBorderBrush="Transparent"
+                                               BorderBrush="Transparent"
+                                               Background="Transparent"
+                                               HorizontalContentAlignment="Center"
+                                               VerticalContentAlignment="Center"
+                                               TabIndex="1"
+                                               Padding="0"
+                                               MinWidth="0"
+                                               MinHeight="0"
+                                               Width="20"
+                                               Height="20"
+                                               Margin="0,2,2,2"
+                                               HorizontalAlignment="Right"
+                                               VerticalAlignment="Center"
+                                               Cursor="Arrow">
+                                        <ui:SymbolIcon Symbol="CalendarRtl24"
+                                                       FontSize="12.5"
+                                                       Foreground="{TemplateBinding Foreground}"
+                                                       HorizontalAlignment="Center"
+                                                       VerticalAlignment="Center" />
+                                    </ui:Button>
+                                    <Border x:Name="AccentBorder"
+                                            IsHitTestVisible="False"
+                                            BorderThickness="0,0,0,1"
+                                            CornerRadius="{TemplateBinding Border.CornerRadius}"
+                                            BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}"
+                                            HorizontalAlignment="Stretch"
+                                            VerticalAlignment="Stretch" />
+                                </Grid>
+                                <Popup x:Name="PART_Popup"
+                                       Grid.Row="1"
+                                       Placement="Bottom"
+                                       StaysOpen="False"
+                                       AllowsTransparency="True"
+                                       HorizontalAlignment="Stretch"
+                                       VerticalAlignment="Top" />
+                            </Grid>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsEnabled" Value="True">
+                                    <Setter Property="Cursor" Value="IBeam" />
+                                </Trigger>
+                                <Trigger Property="IsEnabled" Value="False">
+                                    <Setter Property="Foreground" Value="{DynamicResource TextFillColorDisabledBrush}" />
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+
+            <Style TargetType="CheckBox" BasedOn="{StaticResource DefaultCheckBoxStyle}">
+                <Setter Property="MinWidth" Value="0" />
+                <Setter Property="MinHeight" Value="24" />
+                <Setter Property="Padding" Value="2,2,6,2" />
+                <Setter Property="FontSize" Value="12.5" />
+                <Setter Property="VerticalAlignment" Value="Center" />
+            </Style>
+
+            <Style TargetType="ui:Button" BasedOn="{StaticResource DefaultUiButtonStyle}">
+                <Setter Property="MinHeight" Value="27" />
+                <Setter Property="Padding" Value="9,3,9,4" />
+                <Setter Property="FontSize" Value="12.5" />
+            </Style>
+
+            <Style TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
+                <Setter Property="MinHeight" Value="26" />
+                <Setter Property="Padding" Value="8,2,8,3" />
+                <Setter Property="FontSize" Value="12.5" />
+            </Style>
+
+            <!-- 紧凑型标签页头（由 36px 调整为 28px，释放明细表垂直空间） -->
+            <Style TargetType="TabItem">
+                <Setter Property="Background" Value="{DynamicResource TabViewItemHeaderBackground}" />
+                <Setter Property="BorderBrush" Value="Transparent" />
+                <Setter Property="FontSize" Value="12.5" />
+                <Setter Property="HorizontalAlignment" Value="Stretch" />
+                <Setter Property="VerticalAlignment" Value="Stretch" />
+                <Setter Property="VerticalContentAlignment" Value="Stretch" />
+                <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                <Setter Property="FocusVisualStyle" Value="{DynamicResource DefaultControlFocusVisualStyle}" />
+                <Setter Property="KeyboardNavigation.IsTabStop" Value="True" />
+                <Setter Property="Focusable" Value="True" />
+                <Setter Property="OverridesDefaultStyle" Value="True" />
+                <Setter Property="SnapsToDevicePixels" Value="True" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="TabItem">
+                            <Grid x:Name="Root">
+                                <Border x:Name="Border"
+                                        BorderThickness="1,1,1,0"
+                                        Padding="10,4,10,4"
+                                        CornerRadius="6,6,0,0"
+                                        BorderBrush="{TemplateBinding BorderBrush}"
+                                        Background="{TemplateBinding Background}"
+                                        MinHeight="28"
+                                        Margin="0,0,2,0">
+                                    <ContentPresenter x:Name="ContentSite"
+                                                      RecognizesAccessKey="True"
+                                                      ContentSource="Header"
+                                                      HorizontalAlignment="Left"
+                                                      VerticalAlignment="Center" />
+                                </Border>
+                            </Grid>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsSelected" Value="True">
+                                    <Setter Property="Panel.ZIndex" Value="100" />
+                                    <Setter TargetName="Border" Property="Background" Value="{DynamicResource TabViewItemHeaderBackgroundSelected}" />
+                                    <Setter TargetName="Border" Property="BorderBrush" Value="{DynamicResource TabViewSelectedItemBorderBrush}" />
+                                    <Setter TargetName="Border" Property="TextElement.Foreground" Value="{DynamicResource TabViewItemForegroundSelected}" />
+                                    <Setter TargetName="Border" Property="TextElement.FontWeight" Value="SemiBold" />
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+
+            <!-- 高密度财务明细 DataGrid 默认排版 -->
+            <Style TargetType="DataGrid" BasedOn="{StaticResource DefaultDataGridStyle}">
+                <Setter Property="FontSize" Value="12.5" />
+                <Setter Property="ColumnHeaderHeight" Value="28" />
+                <Setter Property="RowHeight" Value="27" />
+            </Style>
+
+            <!-- 表格单元格内联/横幅超紧凑专用样式 -->
+            <Style x:Key="CompactCellComboBoxStyle" TargetType="ComboBox" BasedOn="{StaticResource {x:Type ComboBox}}">
+                <Setter Property="MinHeight" Value="22" />
+                <Setter Property="Height" Value="23" />
+                <Setter Property="Padding" Value="5,1,2,1" />
+                <Setter Property="FontSize" Value="11.5" />
+                <Setter Property="VerticalAlignment" Value="Center" />
+            </Style>
+
+            <Style x:Key="CompactCellButtonStyle" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+                <Setter Property="MinHeight" Value="21" />
+                <Setter Property="Height" Value="22" />
+                <Setter Property="Padding" Value="6,1,6,1" />
+                <Setter Property="FontSize" Value="11.5" />
+                <Setter Property="VerticalAlignment" Value="Center" />
+            </Style>
+
+            <Style x:Key="CompactInlineUiButtonStyle" TargetType="ui:Button" BasedOn="{StaticResource {x:Type ui:Button}}">
+                <Setter Property="MinHeight" Value="22" />
+                <Setter Property="Padding" Value="7,1,7,2" />
+                <Setter Property="FontSize" Value="11.5" />
+            </Style>
 
             <DataTemplate DataType="{x:Type vm:DashboardViewModel}">
                 <views:DashboardView />

@@ -79,8 +79,8 @@ public sealed partial class AccountingCenterViewModel : ObservableObject, IRecip
         _purchaseImportService = purchaseImportService;
 
         StatusOptions.Add(new FilterOption<CalcStatus?>(null, "全部状态"));
-        StatusOptions.Add(new FilterOption<CalcStatus?>(CalcStatus.Calculated, "已核算 (CALCULATED)"));
-        StatusOptions.Add(new FilterOption<CalcStatus?>(CalcStatus.Pending, "待核算 (PENDING)"));
+        StatusOptions.Add(new FilterOption<CalcStatus?>(CalcStatus.Calculated, "已核算"));
+        StatusOptions.Add(new FilterOption<CalcStatus?>(CalcStatus.Pending, "待核算"));
         StatusOptions.Add(new FilterOption<CalcStatus?>(CalcStatus.MissingMaterial, "异常：缺物料档案"));
         StatusOptions.Add(new FilterOption<CalcStatus?>(CalcStatus.MissingPrice, "异常：批准单价为空"));
         StatusOptions.Add(new FilterOption<CalcStatus?>(CalcStatus.MissingWeight, "异常：缺送货重量"));
@@ -223,7 +223,7 @@ public sealed partial class AccountingCenterViewModel : ObservableObject, IRecip
     private async Task RecalculateScopeAsync()
     {
         MessageBoxResult confirm = MessageBox.Show(
-            "确定要对当前筛选范围内的所有【未锁定】采购明细重新核算吗？\n\n已核销锁定 (is_locked=1) 的历史明细将自动跳过保护。",
+            "确定要对当前筛选范围内的所有【未锁定】采购明细重新核算吗？\n\n已核销锁定的历史明细将自动跳过保护。",
             "确认重新核算",
             MessageBoxButton.YesNo,
             MessageBoxImage.Question);
@@ -238,7 +238,7 @@ public sealed partial class AccountingCenterViewModel : ObservableObject, IRecip
     {
         if (SelectedItem is null)
         {
-            MessageBox.Show("请先选中一条待裁决（尤其是 ConflictPrice）的采购明细。", "提示", MessageBoxButton.OK, MessageBoxImage.Information);
+            MessageBox.Show("请先选中一条待裁决（尤其是「月内多价冲突」）的采购明细。", "提示", MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
 
@@ -273,7 +273,7 @@ public sealed partial class AccountingCenterViewModel : ObservableObject, IRecip
             PricingCalculationResult calc = await _accountingService.ApplyManualPriceRuleAsync(
                 SelectedItem.PurchaseItemId, dlg.SelectedRule.RuleId);
 
-            StatusMessage = $"已人工裁决适用规则 #{dlg.SelectedRule.RuleId}，价税合计 ¥{FinanceMath.FormatAmount4(calc.GrossAmount)}（标记 PriceMatchSource.Manual）。";
+            StatusMessage = $"已人工裁决适用规则 #{dlg.SelectedRule.RuleId}，价税合计 ¥{FinanceMath.FormatAmount4(calc.GrossAmount)}（人工指定价格版本）。";
             await QueryInternalAsync();
         }
         catch (Exception ex)

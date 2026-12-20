@@ -361,7 +361,7 @@ public sealed partial class SettingsBackupViewModel
             await _auditLogRepository.AppendAsync(
                 "SETTINGS_UPDATE",
                 "app_settings",
-                $"更新系统参数：导入前自动备份={AutoBackupBeforeImport}，热备份留存={retention}份，备份只读保护={ProtectBackupFilesReadOnly}，外部镜像目录={(string.IsNullOrWhiteSpace(normalizedMirror) ? "未配置" : normalizedMirror)}，默认对账容差=±{FinanceMath.FormatAmount4(tol)}元，关闭驻留托盘={MinimizeToTrayOnClose}，最小化隐藏托盘={MinimizeToTrayOnMinimize}，开机自启动={autoStartSummary}");
+                $"更新系统参数：导入前自动备份={(AutoBackupBeforeImport ? "开启" : "关闭")}，热备份留存={retention}份，备份只读保护={(ProtectBackupFilesReadOnly ? "开启" : "关闭")}，外部镜像目录={(string.IsNullOrWhiteSpace(normalizedMirror) ? "未配置" : normalizedMirror)}，默认对账容差=±{FinanceMath.FormatAmount4(tol)}元，关闭驻留托盘={(MinimizeToTrayOnClose ? "开启" : "关闭")}，最小化隐藏托盘={(MinimizeToTrayOnMinimize ? "开启" : "关闭")}，开机自启动={autoStartSummary}");
 
             StatusMessage = "系统参数、镜像备份与安全保护策略已保存生效。";
             await RefreshAsync();

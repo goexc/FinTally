@@ -45,7 +45,7 @@ public sealed partial class PurchaseConflictRowViewModel : ObservableObject
         ImportRowBucket.Duplicate => "🟡 重复(跳过)",
         ImportRowBucket.Conflict => Source.ExistingSnapshot?.IsLocked == true ? "🔒 冲突(已锁定)" : "🟠 变更冲突",
         ImportRowBucket.Invalid => "🔴 异常阻断",
-        _ => Source.Bucket.ToString()
+        _ => Source.Bucket.ToDisplayText()
     };
 
     public string CombinedNote => string.IsNullOrWhiteSpace(Source.RemarkWarning)
@@ -487,13 +487,13 @@ public sealed partial class PurchaseManagementViewModel : ObservableObject, IRec
     {
         if (SelectedBatchForRevert is null)
         {
-            MessageBox.Show("请先在批次列表中选择一条状态为 ACTIVE 的导入批次。", "提示", MessageBoxButton.OK, MessageBoxImage.Information);
+            MessageBox.Show("请先在批次列表中选择一条状态为「生效中」的导入批次。", "提示", MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
 
         if (SelectedBatchForRevert.Status != BatchStatus.Active)
         {
-            MessageBox.Show("仅支持撤销状态为 ACTIVE 的导入批次。", "提示", MessageBoxButton.OK, MessageBoxImage.Warning);
+            MessageBox.Show("仅支持撤销状态为「生效中」的导入批次。", "提示", MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
 

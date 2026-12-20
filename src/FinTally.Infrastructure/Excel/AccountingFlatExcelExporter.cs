@@ -71,7 +71,7 @@ public sealed class AccountingFlatExcelExporter : IAccountingFlatExporter
                     ["金额(非税/4位)"] = item.NetAmount,
                     ["税额(4位)"] = item.TaxAmount,
                     ["价税合计(4位)"] = item.GrossAmount,
-                    ["核算状态"] = item.CalcStatus.ToString()
+                    ["核算状态"] = item.CalcStatusDisplay
                 };
             }
 
@@ -170,7 +170,7 @@ public sealed class AccountingFlatExcelExporter : IAccountingFlatExporter
             if (item.TaxAmount.HasValue) SetNum(ws.Cell(row, 20), item.TaxAmount.Value, "#,##0.0000");
             if (item.GrossAmount.HasValue) SetNum(ws.Cell(row, 21), item.GrossAmount.Value, "#,##0.0000");
 
-            SetText(ws.Cell(row, 22), item.CalcStatus.ToString());
+            SetText(ws.Cell(row, 22), item.CalcStatusDisplay);
             row++;
         }
 

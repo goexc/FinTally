@@ -17,6 +17,9 @@ public sealed class ImportBatch
     public BatchStatus Status { get; set; } = BatchStatus.Active;
     public string ImportedAt { get; set; } = string.Empty;
     public string? Remark { get; set; }
+
+    public string BatchTypeDisplay => BatchType.ToDisplayText();
+    public string StatusDisplay => Status.ToDisplayText();
 }
 
 public sealed class Supplier
@@ -192,4 +195,6 @@ public sealed class AuditLog
     public string? TargetRef { get; set; }
     public string Summary { get; set; } = string.Empty;
     public string CreatedAt { get; set; } = string.Empty;
+
+    public string ActionTypeDisplay => DomainDisplayLabels.FormatAuditActionType(ActionType);
 }

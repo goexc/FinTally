@@ -38,7 +38,7 @@ public sealed class AuxiliaryExcelService : IImportIssuesExporter, IDeliveryWeig
             {
                 ct.ThrowIfCancellationRequested();
                 ws.Cell(r, 1).Value = item.SourceRowNo;
-                ws.Cell(r, 2).Value = item.Bucket.ToString();
+                ws.Cell(r, 2).Value = item.Bucket.ToDisplayText();
                 ws.Cell(r, 3).Value = item.DocNo;
                 ws.Cell(r, 4).Value = item.RefDocNo;
                 ws.Cell(r, 5).Value = item.SupplierResolvedName;

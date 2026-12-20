@@ -15,7 +15,7 @@
 
         <ui:TitleBar Grid.Row="0" Title="采购开单导入预检与三层防重裁决" ShowMinimize="False" />
 
-        <Grid Grid.Row="1" Margin="20,12,20,18">
+        <Grid Grid.Row="1" Margin="14,8,14,12">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
@@ -25,13 +25,13 @@
                 <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
 
-            <DockPanel Grid.Row="0" Margin="0,0,0,10">
-                <TextBlock DockPanel.Dock="Left" Text="{Binding HeaderSummary}" FontSize="15" FontWeight="SemiBold" Foreground="#111827" VerticalAlignment="Center" />
-                <TextBlock DockPanel.Dock="Right" Text="{Binding ExportStatusText}" Foreground="#059669" FontSize="12" VerticalAlignment="Center" />
+            <DockPanel Grid.Row="0" Margin="0,0,0,6">
+                <TextBlock DockPanel.Dock="Left" Text="{Binding HeaderSummary}" FontSize="13.5" FontWeight="SemiBold" Foreground="#111827" VerticalAlignment="Center" />
+                <TextBlock DockPanel.Dock="Right" Text="{Binding ExportStatusText}" Foreground="#059669" FontSize="11.5" VerticalAlignment="Center" />
             </DockPanel>
 
             <StackPanel Grid.Row="1">
-                <Border Background="#FEF2F2" BorderBrush="#FCA5A5" BorderThickness="1" CornerRadius="8" Padding="12" Margin="0,0,0,8">
+                <Border Background="#FEF2F2" BorderBrush="#FCA5A5" BorderThickness="1" CornerRadius="6" Padding="8,6" Margin="0,0,0,6">
                     <Border.Style>
                         <Style TargetType="Border">
                             <Setter Property="Visibility" Value="Collapsed" />
@@ -42,9 +42,9 @@
                             </Style.Triggers>
                         </Style>
                     </Border.Style>
-                    <TextBlock Text="{Binding DuplicateBannerText}" Foreground="#991B1B" FontWeight="SemiBold" TextWrapping="Wrap" />
+                    <TextBlock Text="{Binding DuplicateBannerText}" FontSize="12" Foreground="#991B1B" FontWeight="SemiBold" TextWrapping="Wrap" />
                 </Border>
-                <Border Background="#FFFBEB" BorderBrush="#F59E0B" BorderThickness="1" CornerRadius="8" Padding="10,8" Margin="0,0,0,8">
+                <Border Background="#FFFBEB" BorderBrush="#F59E0B" BorderThickness="1" CornerRadius="6" Padding="8,5" Margin="0,0,0,6">
                     <Border.Style>
                         <Style TargetType="Border">
                             <Setter Property="Visibility" Value="Collapsed" />
@@ -55,44 +55,44 @@
                             </Style.Triggers>
                         </Style>
                     </Border.Style>
-                    <TextBlock Text="{Binding RemarkWarningBannerText}" Foreground="#92400E" FontWeight="SemiBold" FontSize="12.5" TextWrapping="Wrap" />
+                    <TextBlock Text="{Binding RemarkWarningBannerText}" Foreground="#92400E" FontWeight="SemiBold" FontSize="12" TextWrapping="Wrap" />
                 </Border>
             </StackPanel>
 
-            <UniformGrid Grid.Row="2" Columns="4" Margin="0,0,0,10">
-                <Border Background="#ECFDF5" BorderBrush="#A7F3D0" BorderThickness="1" CornerRadius="8" Padding="12" Margin="0,0,8,0">
+            <UniformGrid Grid.Row="2" Columns="4" Margin="0,0,0,6">
+                <Border Background="#ECFDF5" BorderBrush="#A7F3D0" BorderThickness="1" CornerRadius="6" Padding="8,5" Margin="0,0,6,0">
                     <StackPanel>
-                        <TextBlock Text="🟢 正常新增 (NEW)" FontSize="12" Foreground="#065F46" />
-                        <TextBlock Text="{Binding Preview.NewCount}" FontSize="22" FontWeight="Bold" Foreground="#047857" />
+                        <TextBlock Text="🟢 正常新增" FontSize="11" Foreground="#065F46" />
+                        <TextBlock Text="{Binding Preview.NewCount}" FontSize="18" FontWeight="Bold" Foreground="#047857" />
                     </StackPanel>
                 </Border>
-                <Border Background="#FFFBEB" BorderBrush="#FDE68A" BorderThickness="1" CornerRadius="8" Padding="12" Margin="0,0,8,0">
+                <Border Background="#FFFBEB" BorderBrush="#FDE68A" BorderThickness="1" CornerRadius="6" Padding="8,5" Margin="0,0,6,0">
                     <StackPanel>
-                        <TextBlock Text="🟡 重复跳过 (DUPLICATE)" FontSize="12" Foreground="#92400E" />
-                        <TextBlock Text="{Binding Preview.DuplicateCount}" FontSize="22" FontWeight="Bold" Foreground="#B45309" />
+                        <TextBlock Text="🟡 重复跳过" FontSize="11" Foreground="#92400E" />
+                        <TextBlock Text="{Binding Preview.DuplicateCount}" FontSize="18" FontWeight="Bold" Foreground="#B45309" />
                     </StackPanel>
                 </Border>
-                <Border Background="#FFF7ED" BorderBrush="#FDBA74" BorderThickness="1" CornerRadius="8" Padding="12" Margin="0,0,8,0">
+                <Border Background="#FFF7ED" BorderBrush="#FDBA74" BorderThickness="1" CornerRadius="6" Padding="8,5" Margin="0,0,6,0">
                     <StackPanel>
-                        <TextBlock Text="🟠 变更冲突 (已勾覆盖)" FontSize="12" Foreground="#9A3412" />
+                        <TextBlock Text="🟠 变更冲突 (已勾覆盖)" FontSize="11" Foreground="#9A3412" />
                         <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="{Binding Preview.ConflictCount}" FontSize="22" FontWeight="Bold" Foreground="#C2410C" />
-                            <TextBlock Text="{Binding CheckedOverwriteCount, StringFormat= ({0} 覆盖)}" FontSize="14" Foreground="#9A3412" VerticalAlignment="Bottom" Margin="4,0,0,3" />
+                            <TextBlock Text="{Binding Preview.ConflictCount}" FontSize="18" FontWeight="Bold" Foreground="#C2410C" />
+                            <TextBlock Text="{Binding CheckedOverwriteCount, StringFormat= ({0} 覆盖)}" FontSize="12" Foreground="#9A3412" VerticalAlignment="Bottom" Margin="4,0,0,2" />
                         </StackPanel>
                     </StackPanel>
                 </Border>
-                <Border Background="#FEF2F2" BorderBrush="#FECACA" BorderThickness="1" CornerRadius="8" Padding="12">
+                <Border Background="#FEF2F2" BorderBrush="#FECACA" BorderThickness="1" CornerRadius="6" Padding="8,5">
                     <StackPanel>
-                        <TextBlock Text="🔴 异常阻断 (INVALID)" FontSize="12" Foreground="#991B1B" />
-                        <TextBlock Text="{Binding Preview.InvalidCount}" FontSize="22" FontWeight="Bold" Foreground="#B91C1C" />
+                        <TextBlock Text="🔴 异常阻断" FontSize="11" Foreground="#991B1B" />
+                        <TextBlock Text="{Binding Preview.InvalidCount}" FontSize="18" FontWeight="Bold" Foreground="#B91C1C" />
                     </StackPanel>
                 </Border>
             </UniformGrid>
 
-            <ItemsControl Grid.Row="3" ItemsSource="{Binding Warnings}" Margin="0,0,0,8">
+            <ItemsControl Grid.Row="3" ItemsSource="{Binding Warnings}" Margin="0,0,0,4">
                 <ItemsControl.ItemTemplate>
                     <DataTemplate>
-                        <TextBlock Text="{Binding StringFormat=⚠ {0}}" Foreground="#B45309" FontSize="12" TextWrapping="Wrap" Margin="0,1" />
+                        <TextBlock Text="{Binding StringFormat=⚠ {0}}" Foreground="#B45309" FontSize="11.5" TextWrapping="Wrap" Margin="0,1" />
                     </DataTemplate>
                 </ItemsControl.ItemTemplate>
             </ItemsControl>
@@ -104,7 +104,7 @@
                       GridLinesVisibility="Horizontal"
                       BorderBrush="#E5E7EB"
                       EnableRowVirtualization="True"
-                      RowHeight="32">
+                      RowHeight="28">
                 <DataGrid.RowStyle>
                     <Style TargetType="DataGridRow">
                         <Style.Triggers>
@@ -137,14 +137,12 @@
                     <DataGridTemplateColumn Header="计价方式" Width="112">
                         <DataGridTemplateColumn.CellTemplate>
                             <DataTemplate>
-                                <ComboBox ItemsSource="{Binding PricingModeChoices}"
+                                <ComboBox Style="{StaticResource CompactCellComboBoxStyle}"
+                                          ItemsSource="{Binding PricingModeChoices}"
                                           SelectedValue="{Binding SelectedPricingMode, UpdateSourceTrigger=PropertyChanged}"
                                           SelectedValuePath="Value"
                                           DisplayMemberPath="DisplayName"
-                                          IsEnabled="{Binding CanEditPricingMode}"
-                                          FontSize="12"
-                                          Padding="4,2"
-                                          VerticalAlignment="Center" />
+                                          IsEnabled="{Binding CanEditPricingMode}" />
                             </DataTemplate>
                         </DataGridTemplateColumn.CellTemplate>
                     </DataGridTemplateColumn>
@@ -153,10 +151,10 @@
                 </DataGrid.Columns>
             </DataGrid>
 
-            <DockPanel Grid.Row="5" Margin="0,14,0,0">
+            <DockPanel Grid.Row="5" Margin="0,8,0,0">
                 <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
-                    <TextBlock Text="快捷筛选：" VerticalAlignment="Center" Foreground="#4B5563" Margin="0,0,6,0" />
-                    <ComboBox Width="145" SelectedValue="{Binding BucketFilter}" SelectedValuePath="Tag" Margin="0,0,10,0">
+                    <TextBlock Text="快捷筛选：" FontSize="12" VerticalAlignment="Center" Foreground="#4B5563" Margin="0,0,5,0" />
+                    <ComboBox Width="138" SelectedValue="{Binding BucketFilter}" SelectedValuePath="Tag" Margin="0,0,8,0">
                         <ComboBoxItem Content="全部明细" Tag="ALL" />
                         <ComboBoxItem Content="仅看新增" Tag="NEW" />
                         <ComboBoxItem Content="仅看重复跳过" Tag="DUPLICATE" />
@@ -168,7 +166,7 @@
                 </StackPanel>
 
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-                    <ui:Button Content="取消" Click="CancelButton_Click" Margin="0,0,10,0" />
+                    <ui:Button Content="取消" Click="CancelButton_Click" Margin="0,0,8,0" />
                     <ui:Button Content="确认提交入库（单事务原子写入）"
                                Appearance="Primary"
                                IsEnabled="{Binding CanCommit}"

@@ -13,7 +13,7 @@
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
-        <ProgressBar Grid.Row="0" Height="3" IsIndeterminate="True" Margin="0,0,0,6">
+        <ProgressBar Grid.Row="0" Height="3" IsIndeterminate="True" Margin="0,0,0,4">
             <ProgressBar.Style>
                 <Style TargetType="ProgressBar">
                     <Setter Property="Visibility" Value="Collapsed" />
@@ -26,16 +26,16 @@
             </ProgressBar.Style>
         </ProgressBar>
 
-        <DockPanel Grid.Row="1" Margin="0,0,0,10">
+        <DockPanel Grid.Row="1" Margin="0,0,0,6">
             <StackPanel DockPanel.Dock="Left">
-                <TextBlock Text="财务核算中心（公斤封顶 · 4 位小数精度）" FontSize="22" FontWeight="SemiBold" Foreground="#111827" />
-                <TextBlock Text="{Binding StatusMessage}" FontSize="12.5" Foreground="#4B5563" Margin="0,3,0,0" TextWrapping="Wrap" />
+                <TextBlock Text="财务核算中心（公斤封顶 · 4 位小数精度）" FontSize="18" FontWeight="SemiBold" Foreground="#111827" />
+                <TextBlock Text="{Binding StatusMessage}" FontSize="11.5" Foreground="#4B5563" Margin="0,2,0,0" TextWrapping="Wrap" />
             </StackPanel>
 
-            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                <ui:Button Content="取消任务" Appearance="Danger" Command="{Binding CancelOperationCommand}" Margin="0,0,6,0">
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                <ui:Button Content="取消任务" Appearance="Danger" Command="{Binding CancelOperationCommand}" Margin="0,0,5,0">
                     <ui:Button.Style>
-                        <Style TargetType="ui:Button">
+                        <Style TargetType="ui:Button" BasedOn="{StaticResource {x:Type ui:Button}}">
                             <Setter Property="Visibility" Value="Collapsed" />
                             <Style.Triggers>
                                 <DataTrigger Binding="{Binding IsBusy}" Value="True">
@@ -46,69 +46,69 @@
                     </ui:Button.Style>
                 </ui:Button>
                 <StackPanel Orientation="Horizontal" IsEnabled="{Binding IsNotBusy}">
-                    <ui:Button Content="批量补录送货重" Command="{Binding BatchImportWeightsCommand}" Margin="0,0,6,0" />
-                    <ui:Button Content="导出平铺汇总表" Command="{Binding ExportFlatSummaryCommand}" Margin="0,0,6,0" />
-                    <ui:Button Content="导出格式 A" Command="{Binding ExportFormatACommand}" Margin="0,0,6,0" />
-                    <ui:Button Content="重算筛选范围" Command="{Binding RecalculateScopeCommand}" Margin="0,0,6,0" />
+                    <ui:Button Content="批量补录送货重" Command="{Binding BatchImportWeightsCommand}" Margin="0,0,5,0" />
+                    <ui:Button Content="导出平铺汇总表" Command="{Binding ExportFlatSummaryCommand}" Margin="0,0,5,0" />
+                    <ui:Button Content="导出格式 A" Command="{Binding ExportFormatACommand}" Margin="0,0,5,0" />
+                    <ui:Button Content="重算筛选范围" Command="{Binding RecalculateScopeCommand}" Margin="0,0,5,0" />
                     <ui:Button Content="一键核算待处理/异常" Appearance="Primary" Command="{Binding RunPendingCalculationCommand}" />
                 </StackPanel>
             </StackPanel>
         </DockPanel>
 
         <!-- 筛选栏 -->
-        <Border Grid.Row="2" Background="#F9FAFB" BorderBrush="#E5E7EB" BorderThickness="1" CornerRadius="8" Padding="10" Margin="0,0,0,8">
+        <Border Grid.Row="2" Background="#F9FAFB" BorderBrush="#E5E7EB" BorderThickness="1" CornerRadius="6" Padding="8,5,8,1" Margin="0,0,0,6">
             <WrapPanel VerticalAlignment="Center" IsEnabled="{Binding IsNotBusy}">
-                <StackPanel Orientation="Horizontal" Margin="0,0,10,4" VerticalAlignment="Center">
-                    <TextBlock Text="供应商：" VerticalAlignment="Center" Foreground="#4B5563" />
-                    <ComboBox Width="170" ItemsSource="{Binding SupplierOptions}" SelectedItem="{Binding SelectedSupplier}" DisplayMemberPath="DisplayName" />
+                <StackPanel Orientation="Horizontal" Margin="0,0,8,4" VerticalAlignment="Center">
+                    <TextBlock Text="供应商：" FontSize="12" VerticalAlignment="Center" Foreground="#4B5563" />
+                    <ComboBox Width="155" ItemsSource="{Binding SupplierOptions}" SelectedItem="{Binding SelectedSupplier}" DisplayMemberPath="DisplayName" />
                 </StackPanel>
 
-                <StackPanel Orientation="Horizontal" Margin="0,0,10,4" VerticalAlignment="Center">
-                    <TextBlock Text="日期：" VerticalAlignment="Center" Foreground="#4B5563" />
-                    <DatePicker Width="112" SelectedDate="{Binding DateFrom}" />
-                    <TextBlock Text=" ~ " VerticalAlignment="Center" Foreground="#6B7280" />
-                    <DatePicker Width="112" SelectedDate="{Binding DateTo}" />
-                    <CheckBox Content="按业务年月" IsChecked="{Binding FilterByRefYearMonth}" VerticalAlignment="Center" Margin="6,0,0,0" />
+                <StackPanel Orientation="Horizontal" Margin="0,0,8,4" VerticalAlignment="Center">
+                    <TextBlock Text="日期：" FontSize="12" VerticalAlignment="Center" Foreground="#4B5563" />
+                    <DatePicker Width="128" SelectedDate="{Binding DateFrom}" />
+                    <TextBlock Text=" ~ " FontSize="12" VerticalAlignment="Center" Foreground="#6B7280" />
+                    <DatePicker Width="128" SelectedDate="{Binding DateTo}" />
+                    <CheckBox Content="按业务年月" IsChecked="{Binding FilterByRefYearMonth}" VerticalAlignment="Center" Margin="5,0,0,0" />
                 </StackPanel>
 
-                <StackPanel Orientation="Horizontal" Margin="0,0,10,4" VerticalAlignment="Center">
-                    <TextBlock Text="批次：" VerticalAlignment="Center" Foreground="#4B5563" />
-                    <ComboBox Width="165" ItemsSource="{Binding BatchOptions}" SelectedItem="{Binding SelectedBatch}" DisplayMemberPath="DisplayName" />
+                <StackPanel Orientation="Horizontal" Margin="0,0,8,4" VerticalAlignment="Center">
+                    <TextBlock Text="批次：" FontSize="12" VerticalAlignment="Center" Foreground="#4B5563" />
+                    <ComboBox Width="150" ItemsSource="{Binding BatchOptions}" SelectedItem="{Binding SelectedBatch}" DisplayMemberPath="DisplayName" />
                 </StackPanel>
 
-                <StackPanel Orientation="Horizontal" Margin="0,0,10,4" VerticalAlignment="Center">
-                    <TextBlock Text="状态：" VerticalAlignment="Center" Foreground="#4B5563" />
-                    <ComboBox Width="150" ItemsSource="{Binding StatusOptions}" SelectedItem="{Binding SelectedStatus}" DisplayMemberPath="DisplayName" />
+                <StackPanel Orientation="Horizontal" Margin="0,0,8,4" VerticalAlignment="Center">
+                    <TextBlock Text="状态：" FontSize="12" VerticalAlignment="Center" Foreground="#4B5563" />
+                    <ComboBox Width="148" ItemsSource="{Binding StatusOptions}" SelectedItem="{Binding SelectedStatus}" DisplayMemberPath="DisplayName" />
                 </StackPanel>
 
-                <StackPanel Orientation="Horizontal" Margin="0,0,10,4" VerticalAlignment="Center">
-                    <TextBlock Text="关键词：" VerticalAlignment="Center" Foreground="#4B5563" />
-                    <TextBox Width="120" Text="{Binding Keyword, UpdateSourceTrigger=PropertyChanged}" />
+                <StackPanel Orientation="Horizontal" Margin="0,0,8,4" VerticalAlignment="Center">
+                    <TextBlock Text="关键词：" FontSize="12" VerticalAlignment="Center" Foreground="#4B5563" />
+                    <TextBox Width="110" Text="{Binding Keyword, UpdateSourceTrigger=PropertyChanged}" />
                 </StackPanel>
 
                 <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
-                    <ui:Button Content="查询" Appearance="Primary" Command="{Binding QueryCommand}" Margin="0,0,6,0" />
+                    <ui:Button Content="查询" Appearance="Primary" Command="{Binding QueryCommand}" Margin="0,0,5,0" />
                     <ui:Button Content="重置" Command="{Binding ResetFilterCommand}" />
                 </StackPanel>
             </WrapPanel>
         </Border>
 
         <!-- 选中行快捷维护与冲突裁决栏 -->
-        <Border Grid.Row="3" Background="#FFFBEB" BorderBrush="#FDE68A" BorderThickness="1" CornerRadius="8" Padding="10,8" Margin="0,0,0,8">
+        <Border Grid.Row="3" Background="#FFFBEB" BorderBrush="#FDE68A" BorderThickness="1" CornerRadius="6" Padding="8,5,8,1" Margin="0,0,0,6">
             <WrapPanel VerticalAlignment="Center" IsEnabled="{Binding IsNotBusy}">
-                <TextBlock Text="选中行操作：" FontWeight="SemiBold" Foreground="#92400E" VerticalAlignment="Center" Margin="0,0,8,0" />
-                <TextBlock Text="{Binding SelectedItem.DocNo, FallbackValue=未选中明细}" Foreground="#78350F" VerticalAlignment="Center" Margin="0,0,6,0" />
-                <TextBlock Text="{Binding SelectedItem.Spec, FallbackValue=''}" Foreground="#78350F" VerticalAlignment="Center" Margin="0,0,12,0" />
+                <TextBlock Text="选中行：" FontSize="12" FontWeight="SemiBold" Foreground="#92400E" VerticalAlignment="Center" Margin="0,0,6,4" />
+                <TextBlock Text="{Binding SelectedItem.DocNo, FallbackValue=未选中明细}" FontSize="12" Foreground="#78350F" VerticalAlignment="Center" Margin="0,0,6,4" />
+                <TextBlock Text="{Binding SelectedItem.Spec, FallbackValue=''}" FontSize="12" Foreground="#78350F" MaxWidth="130" TextTrimming="CharacterEllipsis" ToolTip="{Binding SelectedItem.Spec}" VerticalAlignment="Center" Margin="0,0,10,4" />
 
-                <TextBlock Text="送货重(kg)：" VerticalAlignment="Center" Foreground="#78350F" />
-                <TextBox Width="80" Text="{Binding EditDeliveryWeightText, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,6,0" />
-                <ui:Button Content="补录并重算" Command="{Binding SaveDeliveryWeightCommand}" Margin="0,0,14,0" />
+                <TextBlock Text="送货重(kg)：" FontSize="12" VerticalAlignment="Center" Foreground="#78350F" Margin="0,0,0,4" />
+                <TextBox Width="70" Text="{Binding EditDeliveryWeightText, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,5,4" />
+                <ui:Button Content="补录并重算" Command="{Binding SaveDeliveryWeightCommand}" Margin="0,0,10,4" />
 
-                <TextBlock Text="发票号：" VerticalAlignment="Center" Foreground="#78350F" />
-                <TextBox Width="105" Text="{Binding EditInvoiceNoText, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,6,0" />
-                <ui:Button Content="保存发票号" Command="{Binding SaveInvoiceNoCommand}" Margin="0,0,14,0" />
+                <TextBlock Text="发票号：" FontSize="12" VerticalAlignment="Center" Foreground="#78350F" Margin="0,0,0,4" />
+                <TextBox Width="96" Text="{Binding EditInvoiceNoText, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,5,4" />
+                <ui:Button Content="保存发票号" Command="{Binding SaveInvoiceNoCommand}" Margin="0,0,10,4" />
 
-                <ui:Button Content="裁决月内多价冲突" Appearance="Caution" Command="{Binding ResolveConflictPriceCommand}" />
+                <ui:Button Content="裁决月内多价冲突" Appearance="Caution" Command="{Binding ResolveConflictPriceCommand}" Margin="0,0,0,4" />
             </WrapPanel>
         </Border>
 
@@ -125,7 +125,7 @@
                   HeadersVisibility="Column"
                   GridLinesVisibility="Horizontal"
                   BorderBrush="#E5E7EB"
-                  RowHeight="30">
+                  RowHeight="27">
             <DataGrid.RowStyle>
                 <Style TargetType="DataGridRow">
                     <Style.Triggers>
@@ -172,26 +172,26 @@
                 <DataGridTextColumn Header="金额(非税)" Binding="{Binding NetAmount, StringFormat=F4}" Width="100" />
                 <DataGridTextColumn Header="税额" Binding="{Binding TaxAmount, StringFormat=F4}" Width="90" />
                 <DataGridTextColumn Header="价税合计" Binding="{Binding GrossAmount, StringFormat=F4}" Width="100" />
-                <DataGridTextColumn Header="核算状态" Binding="{Binding CalcStatus}" Width="105" />
+                <DataGridTextColumn Header="核算状态" Binding="{Binding CalcStatusDisplay}" Width="105" />
                 <DataGridCheckBoxColumn Header="锁定" Binding="{Binding IsLocked}" Width="46" />
             </DataGrid.Columns>
         </DataGrid>
 
         <!-- 底部 4 位精确合计与分页栏 -->
-        <Border Grid.Row="5" Background="#EFF6FF" BorderBrush="#BFDBFE" BorderThickness="1" CornerRadius="8" Padding="12,8" Margin="0,10,0,0">
+        <Border Grid.Row="5" Background="#EFF6FF" BorderBrush="#BFDBFE" BorderThickness="1" CornerRadius="6" Padding="10,5" Margin="0,6,0,0">
             <DockPanel>
-                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                    <TextBlock Text="{Binding PageInfoDisplay}" VerticalAlignment="Center" Foreground="#1E3A8A" FontSize="12" Margin="0,0,10,0" />
-                    <ui:Button Content="上一页" Command="{Binding PrevPageCommand}" IsEnabled="{Binding CanPrevPage}" Margin="0,0,6,0" />
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding PageInfoDisplay}" VerticalAlignment="Center" Foreground="#1E3A8A" FontSize="12" Margin="0,0,8,0" />
+                    <ui:Button Content="上一页" Command="{Binding PrevPageCommand}" IsEnabled="{Binding CanPrevPage}" Margin="0,0,5,0" />
                     <ui:Button Content="下一页" Command="{Binding NextPageCommand}" IsEnabled="{Binding CanNextPage}" />
                 </StackPanel>
 
                 <WrapPanel VerticalAlignment="Center">
-                    <TextBlock Text="{Binding TotalRowCount, StringFormat=合计：{0} 行}" FontWeight="SemiBold" Foreground="#1E3A8A" Margin="0,0,16,0" />
-                    <TextBlock Text="{Binding TotalQtyDisplay, StringFormat=数量：{0}}" FontWeight="SemiBold" Foreground="#1E3A8A" Margin="0,0,16,0" />
-                    <TextBlock Text="{Binding TotalNetDisplay, StringFormat=非税：¥ {0}}" FontWeight="SemiBold" Foreground="#1E40AF" Margin="0,0,16,0" />
-                    <TextBlock Text="{Binding TotalTaxDisplay, StringFormat=税额：¥ {0}}" FontWeight="SemiBold" Foreground="#1E40AF" Margin="0,0,16,0" />
-                    <TextBlock Text="{Binding TotalGrossDisplay, StringFormat=价税合计：¥ {0}}" FontWeight="Bold" Foreground="#1D4ED8" />
+                    <TextBlock Text="{Binding TotalRowCount, StringFormat=合计：{0} 行}" FontSize="12" FontWeight="SemiBold" Foreground="#1E3A8A" Margin="0,0,14,0" />
+                    <TextBlock Text="{Binding TotalQtyDisplay, StringFormat=数量：{0}}" FontSize="12" FontWeight="SemiBold" Foreground="#1E3A8A" Margin="0,0,14,0" />
+                    <TextBlock Text="{Binding TotalNetDisplay, StringFormat=非税：¥ {0}}" FontSize="12" FontWeight="SemiBold" Foreground="#1E40AF" Margin="0,0,14,0" />
+                    <TextBlock Text="{Binding TotalTaxDisplay, StringFormat=税额：¥ {0}}" FontSize="12" FontWeight="SemiBold" Foreground="#1E40AF" Margin="0,0,14,0" />
+                    <TextBlock Text="{Binding TotalGrossDisplay, StringFormat=价税合计：¥ {0}}" FontSize="12" FontWeight="Bold" Foreground="#1D4ED8" />
                 </WrapPanel>
             </DockPanel>
         </Border>

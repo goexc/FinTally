@@ -23,7 +23,7 @@
 
         <Grid Grid.Row="1">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="228" />
+                <ColumnDefinition Width="196" />
                 <ColumnDefinition Width="*" />
             </Grid.ColumnDefinitions>
 
@@ -32,26 +32,26 @@
                     Background="#F7F8FA"
                     BorderBrush="#E5E7EB"
                     BorderThickness="0,1,1,0"
-                    Padding="12,16">
+                    Padding="10,12">
                 <DockPanel LastChildFill="True">
-                    <StackPanel DockPanel.Dock="Top" Margin="8,0,8,16">
+                    <StackPanel DockPanel.Dock="Top" Margin="6,0,6,10">
                         <TextBlock Text="FinTally"
-                                   FontSize="20"
+                                   FontSize="18"
                                    FontWeight="SemiBold"
                                    Foreground="#111827" />
                         <TextBlock Text="本地高精度财务对账平台"
-                                   FontSize="12"
+                                   FontSize="11"
                                    Foreground="#6B7280"
                                    Margin="0,2,0,0" />
                     </StackPanel>
 
                     <Border DockPanel.Dock="Bottom"
                             Background="#EEF2FF"
-                            CornerRadius="8"
-                            Padding="10,8"
-                            Margin="4,12,4,0">
+                            CornerRadius="6"
+                            Padding="8,6"
+                            Margin="2,8,2,0">
                         <TextBlock Text="{Binding AppVersionText}"
-                                   FontSize="11"
+                                   FontSize="10.5"
                                    Foreground="#3730A3"
                                    TextWrapping="Wrap" />
                     </Border>
@@ -70,8 +70,8 @@
                                     <Setter.Value>
                                         <ControlTemplate TargetType="ListBoxItem">
                                             <Border x:Name="ItemBorder"
-                                                    CornerRadius="8"
-                                                    Padding="12,10"
+                                                    CornerRadius="6"
+                                                    Padding="10,7"
                                                     Background="Transparent">
                                                 <ContentPresenter />
                                             </Border>
@@ -92,13 +92,13 @@
                             <DataTemplate>
                                 <StackPanel>
                                     <TextBlock Text="{Binding Title}"
-                                               FontSize="14"
+                                               FontSize="13"
                                                FontWeight="SemiBold"
                                                Foreground="#111827" />
                                     <TextBlock Text="{Binding Subtitle}"
-                                               FontSize="11"
+                                               FontSize="10.5"
                                                Foreground="#6B7280"
-                                               Margin="0,2,0,0" />
+                                               Margin="0,1,0,0" />
                                 </StackPanel>
                             </DataTemplate>
                         </ListBox.ItemTemplate>
@@ -111,15 +111,15 @@
                     Background="#FFFFFF"
                     BorderBrush="#E5E7EB"
                     BorderThickness="0,1,0,0"
-                    Padding="28,22">
+                    Padding="16,12">
                 <DockPanel LastChildFill="True">
                     <Border DockPanel.Dock="Top"
                             Background="#FEF2F2"
                             BorderBrush="#FCA5A5"
                             BorderThickness="1"
-                            CornerRadius="8"
-                            Padding="12,8"
-                            Margin="0,0,0,12">
+                            CornerRadius="6"
+                            Padding="10,6"
+                            Margin="0,0,0,8">
                         <Border.Style>
                             <Style TargetType="Border">
                                 <Setter Property="Visibility" Value="Collapsed" />
@@ -133,13 +133,12 @@
                         <DockPanel>
                             <ui:Button DockPanel.Dock="Right"
                                        Content="关闭"
+                                       Style="{StaticResource CompactInlineUiButtonStyle}"
                                        Command="{Binding DismissGlobalErrorCommand}"
-                                       Padding="8,2"
-                                       FontSize="12"
-                                       Margin="10,0,0,0" />
+                                       Margin="8,0,0,0" />
                             <TextBlock Text="{Binding GlobalErrorBanner}"
                                        Foreground="#B91C1C"
-                                       FontSize="12.5"
+                                       FontSize="12"
                                        TextWrapping="Wrap"
                                        VerticalAlignment="Center" />
                         </DockPanel>

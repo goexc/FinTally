@@ -4,7 +4,7 @@
              xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml">
     <ScrollViewer VerticalScrollBarVisibility="Auto">
         <StackPanel>
-            <ProgressBar Height="3" IsIndeterminate="True" Margin="0,0,0,8">
+            <ProgressBar Height="3" IsIndeterminate="True" Margin="0,0,0,4">
                 <ProgressBar.Style>
                     <Style TargetType="ProgressBar">
                         <Setter Property="Visibility" Value="Collapsed" />
@@ -17,20 +17,20 @@
                 </ProgressBar.Style>
             </ProgressBar>
 
-            <DockPanel Margin="0,0,0,20">
+            <DockPanel Margin="0,0,0,12">
                 <StackPanel DockPanel.Dock="Left">
-                    <TextBlock Text="财务账套概览" FontSize="24" FontWeight="SemiBold" Foreground="#111827" />
-                    <TextBlock Text="{Binding StatusMessage}" FontSize="13" Foreground="#6B7280" Margin="0,4,0,0" />
+                    <TextBlock Text="财务账套概览" FontSize="20" FontWeight="SemiBold" Foreground="#111827" />
+                    <TextBlock Text="{Binding StatusMessage}" FontSize="12" Foreground="#6B7280" Margin="0,2,0,0" />
                 </StackPanel>
 
-                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" IsEnabled="{Binding IsNotBusy}">
-                    <ui:Button Content="刷新统计" Command="{Binding RefreshCommand}" Margin="0,0,10,0" />
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" IsEnabled="{Binding IsNotBusy}">
+                    <ui:Button Content="刷新统计" Command="{Binding RefreshCommand}" Margin="0,0,8,0" />
                     <ui:Button Content="立即创建热备份" Appearance="Primary" Command="{Binding CreateBackupNowCommand}" />
                 </StackPanel>
             </DockPanel>
 
             <!-- 系统盘防重装提示横幅 -->
-            <Border Background="#FFFBEB" BorderBrush="#FCD34D" BorderThickness="1" CornerRadius="8" Padding="14,10" Margin="0,0,0,16">
+            <Border Background="#FFFBEB" BorderBrush="#FCD34D" BorderThickness="1" CornerRadius="6" Padding="10,7" Margin="0,0,0,10">
                 <Border.Style>
                     <Style TargetType="Border">
                         <Setter Property="Visibility" Value="Collapsed" />
@@ -46,63 +46,63 @@
                                Content="前往设置与迁移"
                                Command="{Binding GoToStorageSettingsCommand}"
                                VerticalAlignment="Center"
-                               Margin="12,0,0,0" />
+                               Margin="10,0,0,0" />
                     <TextBlock Text="{Binding SystemDriveWarningText}"
                                Foreground="#92400E"
-                               FontSize="13"
+                               FontSize="12"
                                TextWrapping="Wrap"
                                VerticalAlignment="Center" />
                 </DockPanel>
             </Border>
 
-            <UniformGrid Columns="4" Margin="0,0,0,16">
-                <Border Background="#F9FAFB" BorderBrush="#E5E7EB" BorderThickness="1" CornerRadius="10" Padding="16" Margin="0,0,12,0">
+            <UniformGrid Columns="4" Margin="0,0,0,12">
+                <Border Background="#F9FAFB" BorderBrush="#E5E7EB" BorderThickness="1" CornerRadius="8" Padding="12,10" Margin="0,0,10,0">
                     <StackPanel>
-                        <TextBlock Text="供应商 / 物料数" FontSize="12" Foreground="#6B7280" />
-                        <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
-                            <TextBlock Text="{Binding SupplierCount}" FontSize="26" FontWeight="Bold" Foreground="#111827" />
-                            <TextBlock Text=" / " FontSize="22" Foreground="#9CA3AF" />
-                            <TextBlock Text="{Binding MaterialCount}" FontSize="26" FontWeight="Bold" Foreground="#111827" />
+                        <TextBlock Text="供应商 / 物料数" FontSize="11.5" Foreground="#6B7280" />
+                        <StackPanel Orientation="Horizontal" Margin="0,5,0,0">
+                            <TextBlock Text="{Binding SupplierCount}" FontSize="22" FontWeight="Bold" Foreground="#111827" />
+                            <TextBlock Text=" / " FontSize="18" Foreground="#9CA3AF" VerticalAlignment="Center" />
+                            <TextBlock Text="{Binding MaterialCount}" FontSize="22" FontWeight="Bold" Foreground="#111827" />
                         </StackPanel>
-                        <TextBlock Text="{Binding ActivePriceRuleCount, StringFormat=有效价格区间：{0} 条}" FontSize="12" Foreground="#4B5563" Margin="0,6,0,0" />
+                        <TextBlock Text="{Binding ActivePriceRuleCount, StringFormat=有效价格区间：{0} 条}" FontSize="11.5" Foreground="#4B5563" Margin="0,4,0,0" />
                     </StackPanel>
                 </Border>
 
-                <Border Background="#F9FAFB" BorderBrush="#E5E7EB" BorderThickness="1" CornerRadius="10" Padding="16" Margin="0,0,12,0">
+                <Border Background="#F9FAFB" BorderBrush="#E5E7EB" BorderThickness="1" CornerRadius="8" Padding="12,10" Margin="0,0,10,0">
                     <StackPanel>
-                        <TextBlock Text="采购开单 / 明细行" FontSize="12" Foreground="#6B7280" />
-                        <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
-                            <TextBlock Text="{Binding VoucherCount}" FontSize="26" FontWeight="Bold" Foreground="#111827" />
-                            <TextBlock Text=" / " FontSize="22" Foreground="#9CA3AF" />
-                            <TextBlock Text="{Binding PurchaseItemCount}" FontSize="26" FontWeight="Bold" Foreground="#111827" />
+                        <TextBlock Text="采购开单 / 明细行" FontSize="11.5" Foreground="#6B7280" />
+                        <StackPanel Orientation="Horizontal" Margin="0,5,0,0">
+                            <TextBlock Text="{Binding VoucherCount}" FontSize="22" FontWeight="Bold" Foreground="#111827" />
+                            <TextBlock Text=" / " FontSize="18" Foreground="#9CA3AF" VerticalAlignment="Center" />
+                            <TextBlock Text="{Binding PurchaseItemCount}" FontSize="22" FontWeight="Bold" Foreground="#111827" />
                         </StackPanel>
-                        <TextBlock Text="{Binding CalculatedItemCount, StringFormat=已完成核算：{0} 行}" FontSize="12" Foreground="#059669" Margin="0,6,0,0" />
+                        <TextBlock Text="{Binding CalculatedItemCount, StringFormat=已完成核算：{0} 行}" FontSize="11.5" Foreground="#059669" Margin="0,4,0,0" />
                     </StackPanel>
                 </Border>
 
-                <Border Background="#FFFBEB" BorderBrush="#FDE68A" BorderThickness="1" CornerRadius="10" Padding="16" Margin="0,0,12,0">
+                <Border Background="#FFFBEB" BorderBrush="#FDE68A" BorderThickness="1" CornerRadius="8" Padding="12,10" Margin="0,0,10,0">
                     <StackPanel>
-                        <TextBlock Text="待核算 / 异常明细" FontSize="12" Foreground="#92400E" />
-                        <TextBlock Text="{Binding PendingOrExceptionItemCount}" FontSize="26" FontWeight="Bold" Foreground="#B45309" Margin="0,8,0,0" />
-                        <TextBlock Text="含缺物料、缺单价、缺实重或区间冲突" FontSize="12" Foreground="#92400E" Margin="0,6,0,0" />
+                        <TextBlock Text="待核算 / 异常明细" FontSize="11.5" Foreground="#92400E" />
+                        <TextBlock Text="{Binding PendingOrExceptionItemCount}" FontSize="22" FontWeight="Bold" Foreground="#B45309" Margin="0,5,0,0" />
+                        <TextBlock Text="含缺物料、缺单价、缺实重或区间冲突" FontSize="11.5" Foreground="#92400E" Margin="0,4,0,0" />
                     </StackPanel>
                 </Border>
 
-                <Border Background="#EFF6FF" BorderBrush="#BFDBFE" BorderThickness="1" CornerRadius="10" Padding="16">
+                <Border Background="#EFF6FF" BorderBrush="#BFDBFE" BorderThickness="1" CornerRadius="8" Padding="12,10">
                     <StackPanel>
-                        <TextBlock Text="累计价税合计（4位精度）" FontSize="12" Foreground="#1E40AF" />
-                        <TextBlock Text="{Binding TotalGrossAmountDisplay, StringFormat=¥ {0}}" FontSize="24" FontWeight="Bold" Foreground="#1D4ED8" Margin="0,8,0,0" />
-                        <TextBlock Text="{Binding TotalNetAmountDisplay, StringFormat=非税 ¥ {0}}" FontSize="12" Foreground="#1E3A8A" Margin="0,6,0,0" />
+                        <TextBlock Text="累计价税合计（4位精度）" FontSize="11.5" Foreground="#1E40AF" />
+                        <TextBlock Text="{Binding TotalGrossAmountDisplay, StringFormat=¥ {0}}" FontSize="20" FontWeight="Bold" Foreground="#1D4ED8" Margin="0,5,0,0" />
+                        <TextBlock Text="{Binding TotalNetAmountDisplay, StringFormat=非税 ¥ {0}}" FontSize="11.5" Foreground="#1E3A8A" Margin="0,4,0,0" />
                     </StackPanel>
                 </Border>
             </UniformGrid>
 
-            <Border Background="#F9FAFB" BorderBrush="#E5E7EB" BorderThickness="1" CornerRadius="10" Padding="20">
+            <Border Background="#F9FAFB" BorderBrush="#E5E7EB" BorderThickness="1" CornerRadius="8" Padding="14,12">
                 <StackPanel>
-                    <TextBlock Text="系统状态与精度校验" FontSize="15" FontWeight="SemiBold" Foreground="#111827" Margin="0,0,0,12" />
+                    <TextBlock Text="系统状态与精度校验" FontSize="14" FontWeight="SemiBold" Foreground="#111827" Margin="0,0,0,8" />
                     <Grid>
                         <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="160" />
+                            <ColumnDefinition Width="140" />
                             <ColumnDefinition Width="*" />
                         </Grid.ColumnDefinitions>
                         <Grid.RowDefinitions>
@@ -113,20 +113,20 @@
                             <RowDefinition Height="Auto" />
                         </Grid.RowDefinitions>
 
-                        <TextBlock Grid.Row="0" Grid.Column="0" Text="累计税额（4位）：" Foreground="#6B7280" Margin="0,4" />
-                        <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding TotalTaxAmountDisplay, StringFormat=¥ {0}}" FontWeight="SemiBold" Margin="0,4" />
+                        <TextBlock Grid.Row="0" Grid.Column="0" Text="累计税额（4位）：" FontSize="12.5" Foreground="#6B7280" Margin="0,3" />
+                        <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding TotalTaxAmountDisplay, StringFormat=¥ {0}}" FontSize="12.5" FontWeight="SemiBold" Margin="0,3" />
 
-                        <TextBlock Grid.Row="1" Grid.Column="0" Text="最近导入批次：" Foreground="#6B7280" Margin="0,4" />
-                        <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding LatestBatchDisplay}" Margin="0,4" />
+                        <TextBlock Grid.Row="1" Grid.Column="0" Text="最近导入批次：" FontSize="12.5" Foreground="#6B7280" Margin="0,3" />
+                        <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding LatestBatchDisplay}" FontSize="12.5" Margin="0,3" />
 
-                        <TextBlock Grid.Row="2" Grid.Column="0" Text="最近本地热备份：" Foreground="#6B7280" Margin="0,4" />
-                        <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding LatestBackupDisplay}" Margin="0,4" />
+                        <TextBlock Grid.Row="2" Grid.Column="0" Text="最近本地热备份：" FontSize="12.5" Foreground="#6B7280" Margin="0,3" />
+                        <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding LatestBackupDisplay}" FontSize="12.5" Margin="0,3" />
 
-                        <TextBlock Grid.Row="3" Grid.Column="0" Text="账套存储目录：" Foreground="#6B7280" Margin="0,4" />
-                        <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding DataRootDisplay}" FontFamily="Consolas" TextWrapping="Wrap" Margin="0,4" />
+                        <TextBlock Grid.Row="3" Grid.Column="0" Text="账套存储目录：" FontSize="12.5" Foreground="#6B7280" Margin="0,3" />
+                        <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding DataRootDisplay}" FontSize="12.5" FontFamily="Consolas" TextWrapping="Wrap" Margin="0,3" />
 
-                        <TextBlock Grid.Row="4" Grid.Column="0" Text="核算精度规范：" Foreground="#6B7280" Margin="0,4" />
-                        <TextBlock Grid.Row="4" Grid.Column="1" Text="128位 decimal 中间不舍入 · 金额4位四舍五入(AwayFromZero) · 单件偏差仅负值与0 · SQLite 定点整型零漂移" Margin="0,4" />
+                        <TextBlock Grid.Row="4" Grid.Column="0" Text="核算精度规范：" FontSize="12.5" Foreground="#6B7280" Margin="0,3" />
+                        <TextBlock Grid.Row="4" Grid.Column="1" Text="128位高精度十进制中间不舍入 · 金额4位标准四舍五入 · 单件偏差仅负值与0 · SQLite 定点整型零漂移" FontSize="12.5" Margin="0,3" />
                     </Grid>
                 </StackPanel>
             </Border>

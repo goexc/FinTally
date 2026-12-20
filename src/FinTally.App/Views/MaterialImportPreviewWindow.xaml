@@ -15,7 +15,7 @@
 
         <ui:TitleBar Grid.Row="0" Title="物料价格表导入预检与区间冲突扫描" ShowMinimize="False" />
 
-        <Grid Grid.Row="1" Margin="20,12,20,18">
+        <Grid Grid.Row="1" Margin="14,8,14,12">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
@@ -27,21 +27,21 @@
                 <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
 
-            <DockPanel Grid.Row="0" Margin="0,0,0,6">
-                <TextBlock DockPanel.Dock="Left" Text="{Binding HeaderSummary}" FontSize="14.5" FontWeight="SemiBold" Foreground="#111827" VerticalAlignment="Center" />
-                <TextBlock DockPanel.Dock="Right" Text="{Binding ActionNote}" FontSize="12" Foreground="#059669" VerticalAlignment="Center" />
+            <DockPanel Grid.Row="0" Margin="0,0,0,5">
+                <TextBlock DockPanel.Dock="Left" Text="{Binding HeaderSummary}" FontSize="13.5" FontWeight="SemiBold" Foreground="#111827" VerticalAlignment="Center" />
+                <TextBlock DockPanel.Dock="Right" Text="{Binding ActionNote}" FontSize="11.5" Foreground="#059669" VerticalAlignment="Center" />
             </DockPanel>
 
             <!-- 预处理选项 + 实时重扫冲突 -->
-            <Border Grid.Row="1" Background="#F9FAFB" BorderBrush="#E5E7EB" BorderThickness="1" CornerRadius="6" Padding="10,6" Margin="0,0,0,8">
+            <Border Grid.Row="1" Background="#F9FAFB" BorderBrush="#E5E7EB" BorderThickness="1" CornerRadius="6" Padding="8,5" Margin="0,0,0,6">
                 <WrapPanel VerticalAlignment="Center">
-                    <CheckBox Content="智能补价：自动更新库内同区间「待批空价」规则" IsChecked="{Binding UpdateExistingPendingPrices}" VerticalAlignment="Center" Margin="0,0,16,0" />
-                    <CheckBox Content="自动剥离规格中「/中文说明」后缀并转入备注列" IsChecked="{Binding StripSlashChineseSuffix}" VerticalAlignment="Center" Margin="0,0,16,0" />
+                    <CheckBox Content="智能补价：自动更新库内同区间「待批空价」规则" IsChecked="{Binding UpdateExistingPendingPrices}" VerticalAlignment="Center" Margin="0,0,12,0" />
+                    <CheckBox Content="自动剥离规格中「/中文说明」后缀并转入备注列" IsChecked="{Binding StripSlashChineseSuffix}" VerticalAlignment="Center" Margin="0,0,12,0" />
                     <ui:Button Content="重新扫描区间冲突" Command="{Binding RevalidateCommand}" />
                 </WrapPanel>
             </Border>
 
-            <Border Grid.Row="2" Background="#FEF2F2" BorderBrush="#FCA5A5" BorderThickness="1" CornerRadius="8" Padding="10" Margin="0,0,0,8">
+            <Border Grid.Row="2" Background="#FEF2F2" BorderBrush="#FCA5A5" BorderThickness="1" CornerRadius="6" Padding="8,6" Margin="0,0,0,6">
                 <Border.Style>
                     <Style TargetType="Border">
                         <Setter Property="Visibility" Value="Collapsed" />
@@ -52,10 +52,10 @@
                         </Style.Triggers>
                     </Style>
                 </Border.Style>
-                <TextBlock Text="{Binding DuplicateBannerText}" Foreground="#991B1B" FontWeight="SemiBold" />
+                <TextBlock Text="{Binding DuplicateBannerText}" FontSize="12" Foreground="#991B1B" FontWeight="SemiBold" />
             </Border>
 
-            <Border Grid.Row="3" Background="#EFF6FF" BorderBrush="#BFDBFE" BorderThickness="1" CornerRadius="8" Padding="10" Margin="0,0,0,8">
+            <Border Grid.Row="3" Background="#EFF6FF" BorderBrush="#BFDBFE" BorderThickness="1" CornerRadius="6" Padding="8,6" Margin="0,0,0,6">
                 <Border.Style>
                     <Style TargetType="Border">
                         <Setter Property="Visibility" Value="Collapsed" />
@@ -67,22 +67,24 @@
                     </Style>
                 </Border.Style>
                 <StackPanel>
-                    <TextBlock Text="检测到尚未归档的供应商简称（修改绑定后可点击上方「重新扫描区间冲突」即时核对）：" FontWeight="SemiBold" Foreground="#1E40AF" Margin="0,0,0,6" />
-                    <ItemsControl ItemsSource="{Binding SupplierResolutions}">
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate>
-                                <StackPanel Orientation="Horizontal" Margin="0,2">
-                                    <TextBlock Text="{Binding RawAliasName}" Width="140" FontWeight="SemiBold" VerticalAlignment="Center" />
-                                    <TextBlock Text="{Binding RowCount, StringFormat=（{0} 行）}" Width="75" Foreground="#6B7280" VerticalAlignment="Center" />
-                                    <ComboBox Width="380" ItemsSource="{Binding TargetOptions}" SelectedItem="{Binding SelectedTarget}" DisplayMemberPath="DisplayName" />
-                                </StackPanel>
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
+                    <TextBlock Text="检测到尚未归档的供应商简称（修改绑定后可点击上方「重新扫描区间冲突」即时核对）：" FontSize="12" FontWeight="SemiBold" Foreground="#1E40AF" Margin="0,0,0,4" />
+                    <ScrollViewer MaxHeight="110" VerticalScrollBarVisibility="Auto">
+                        <ItemsControl ItemsSource="{Binding SupplierResolutions}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <StackPanel Orientation="Horizontal" Margin="0,2">
+                                        <TextBlock Text="{Binding RawAliasName}" Width="135" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                        <TextBlock Text="{Binding RowCount, StringFormat=（{0} 行）}" Width="68" FontSize="12" Foreground="#6B7280" VerticalAlignment="Center" />
+                                        <ComboBox Width="340" ItemsSource="{Binding TargetOptions}" SelectedItem="{Binding SelectedTarget}" DisplayMemberPath="DisplayName" />
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
                 </StackPanel>
             </Border>
 
-            <Border Grid.Row="4" Background="#FEF2F2" BorderBrush="#FCA5A5" BorderThickness="1" CornerRadius="8" Padding="10" Margin="0,0,0,8">
+            <Border Grid.Row="4" Background="#FEF2F2" BorderBrush="#FCA5A5" BorderThickness="1" CornerRadius="6" Padding="8,6" Margin="0,0,0,6">
                 <Border.Style>
                     <Style TargetType="Border">
                         <Setter Property="Visibility" Value="Collapsed" />
@@ -94,21 +96,23 @@
                     </Style>
                 </Border.Style>
                 <StackPanel>
-                    <TextBlock Text="🔴 扫描线检测到有效日期区间重叠冲突（已拦截入库，请修正源表或先作废旧规则）：" FontWeight="Bold" Foreground="#991B1B" Margin="0,0,0,4" />
-                    <ItemsControl ItemsSource="{Binding RangeConflicts}">
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate>
-                                <TextBlock Text="{Binding Message}" Foreground="#B91C1C" FontSize="12" TextWrapping="Wrap" Margin="0,1" />
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
+                    <TextBlock Text="🔴 扫描线检测到有效日期区间重叠冲突（已拦截入库，请修正源表或先作废旧规则）：" FontSize="12" FontWeight="Bold" Foreground="#991B1B" Margin="0,0,0,3" />
+                    <ScrollViewer MaxHeight="90" VerticalScrollBarVisibility="Auto">
+                        <ItemsControl ItemsSource="{Binding RangeConflicts}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding Message}" Foreground="#B91C1C" FontSize="11.5" TextWrapping="Wrap" Margin="0,1" />
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
                 </StackPanel>
             </Border>
 
-            <ItemsControl Grid.Row="5" ItemsSource="{Binding Warnings}" Margin="0,0,0,6">
+            <ItemsControl Grid.Row="5" ItemsSource="{Binding Warnings}" Margin="0,0,0,4">
                 <ItemsControl.ItemTemplate>
                     <DataTemplate>
-                        <TextBlock Text="{Binding StringFormat=⚠ {0}}" Foreground="#B45309" FontSize="12" TextWrapping="Wrap" Margin="0,1" />
+                        <TextBlock Text="{Binding StringFormat=⚠ {0}}" Foreground="#B45309" FontSize="11.5" TextWrapping="Wrap" Margin="0,1" />
                     </DataTemplate>
                 </ItemsControl.ItemTemplate>
             </ItemsControl>
@@ -121,13 +125,13 @@
                       GridLinesVisibility="Horizontal"
                       BorderBrush="#E5E7EB"
                       EnableRowVirtualization="True"
-                      RowHeight="29">
+                      RowHeight="27">
                 <DataGrid.Columns>
                     <DataGridTextColumn Header="行号" Binding="{Binding SourceRowNo}" Width="50" />
                     <DataGridTextColumn Header="供应商" Binding="{Binding SupplierRawName}" Width="115" />
                     <DataGridTextColumn Header="货品名称" Binding="{Binding MaterialName}" Width="125" />
                     <DataGridTextColumn Header="规格型号" Binding="{Binding RawSpecText}" Width="160" />
-                    <DataGridTextColumn Header="计价方式" Binding="{Binding PricingMode}" Width="105" />
+                    <DataGridTextColumn Header="计价方式" Binding="{Binding PricingModeDisplay}" Width="105" />
                     <DataGridTextColumn Header="图重(kg)" Binding="{Binding DrawingWeight}" Width="70" />
                     <DataGridTextColumn Header="批准单价" Binding="{Binding UnitPrice}" Width="75" />
                     <DataGridTextColumn Header="税率" Binding="{Binding TaxRate, StringFormat=P0}" Width="55" />
@@ -139,10 +143,10 @@
                 </DataGrid.Columns>
             </DataGrid>
 
-            <DockPanel Grid.Row="7" Margin="0,12,0,0">
+            <DockPanel Grid.Row="7" Margin="0,8,0,0">
                 <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
-                    <TextBlock Text="快捷筛选：" VerticalAlignment="Center" Foreground="#4B5563" Margin="0,0,6,0" />
-                    <ComboBox Width="150" SelectedValue="{Binding RowFilter}" SelectedValuePath="Tag" Margin="0,0,10,0">
+                    <TextBlock Text="快捷筛选：" FontSize="12" VerticalAlignment="Center" Foreground="#4B5563" Margin="0,0,5,0" />
+                    <ComboBox Width="140" SelectedValue="{Binding RowFilter}" SelectedValuePath="Tag" Margin="0,0,8,0">
                         <ComboBoxItem Content="全部明细" Tag="ALL" />
                         <ComboBoxItem Content="仅看校验错误" Tag="ERROR" />
                         <ComboBoxItem Content="仅看作废行" Tag="VOIDED" />
@@ -153,7 +157,7 @@
                 </StackPanel>
 
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-                    <ui:Button Content="取消" Click="CancelButton_Click" Margin="0,0,10,0" />
+                    <ui:Button Content="取消" Click="CancelButton_Click" Margin="0,0,8,0" />
                     <ui:Button Content="确认提交入库（单事务原子写入）"
                                Appearance="Primary"
                                IsEnabled="{Binding CanCommit}"

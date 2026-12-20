@@ -157,6 +157,12 @@ public sealed class Phase3AccountingIntegrationTests : IDisposable
         int flatCount = await _accountingService.ExportAccountingFlatSummaryAsync(flatPath, new PurchaseQueryFilter(CalcStatus: CalcStatus.Calculated));
         Assert.Equal(4, flatCount);
         Assert.True(File.Exists(flatPath));
+
+        using (var flatWb = new XLWorkbook(flatPath))
+        {
+            IXLWorksheet flatWs = flatWb.Worksheet("财务核算明细");
+            Assert.Equal("已核算", flatWs.Cell(2, 22).GetString());
+        }
     }
 
     private static void CreatePurchaseWorkbookForAccounting(string path)

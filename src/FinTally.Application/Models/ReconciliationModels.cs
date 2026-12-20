@@ -49,7 +49,10 @@ public sealed record ReconciliationSessionSummaryView(
     decimal SupplierGrossTotal,
     decimal DiffGrossTotal,
     ReconciliationSessionStatus Status,
-    string CreatedAt);
+    string CreatedAt)
+{
+    public string StatusDisplay => Status.ToDisplayText();
+}
 
 public sealed record ReconciliationItemHistoryView(
     long ItemId,
@@ -70,4 +73,7 @@ public sealed record ReconciliationItemHistoryView(
     decimal? SupplierGross,
     decimal? DiffGross,
     string DiffSummary,
-    string? ResolutionNote);
+    string? ResolutionNote)
+{
+    public string MatchStatusDisplay => MatchStatus.ToDisplayText();
+}

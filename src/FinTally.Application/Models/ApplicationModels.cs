@@ -200,12 +200,9 @@ public sealed record PurchaseDetailView(
     PricingMode? ItemPricingMode = null,
     PricingMode? AppliedPricingMode = null)
 {
-    public string PricingModeDisplay => (AppliedPricingMode ?? ItemPricingMode) switch
-    {
-        PricingMode.WeightCappedKg => "按公斤",
-        PricingMode.FixedUnitPrice => "按数量",
-        _ => "随物料"
-    };
+    public string PricingModeDisplay => (AppliedPricingMode ?? ItemPricingMode)?.ToShortDisplayText() ?? "随物料";
+
+    public string CalcStatusDisplay => CalcStatus.ToDisplayText();
 }
 
 public sealed record PurchaseTotalsSummary(

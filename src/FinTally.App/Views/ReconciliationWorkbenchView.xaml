@@ -13,7 +13,7 @@
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
-        <ProgressBar Grid.Row="0" Height="3" IsIndeterminate="True" Margin="0,0,0,6">
+        <ProgressBar Grid.Row="0" Height="3" IsIndeterminate="True" Margin="0,0,0,4">
             <ProgressBar.Style>
                 <Style TargetType="ProgressBar">
                     <Setter Property="Visibility" Value="Collapsed" />
@@ -26,104 +26,105 @@
             </ProgressBar.Style>
         </ProgressBar>
 
-        <DockPanel Grid.Row="1" Margin="0,0,0,10">
+        <DockPanel Grid.Row="1" Margin="0,0,0,6">
             <StackPanel DockPanel.Dock="Left">
-                <TextBlock Text="供应商交货明细对账工作台（格式 A）" FontSize="22" FontWeight="SemiBold" Foreground="#111827" />
-                <TextBlock Text="{Binding StatusMessage}" FontSize="12.5" Foreground="#4B5563" Margin="0,3,0,0" TextWrapping="Wrap" />
+                <TextBlock Text="供应商交货明细对账工作台（格式 A）" FontSize="18" FontWeight="SemiBold" Foreground="#111827" />
+                <TextBlock Text="{Binding StatusMessage}" FontSize="11.5" Foreground="#4B5563" Margin="0,2,0,0" TextWrapping="Wrap" />
             </StackPanel>
 
-            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" IsEnabled="{Binding IsNotBusy}">
-                <ui:Button Content="选择供应商格式 A 文件" Command="{Binding PickSupplierFileCommand}" Margin="0,0,8,0" />
-                <ui:Button Content="开始对账比对" Appearance="Primary" Command="{Binding RunReconciliationCommand}" Margin="0,0,8,0" />
-                <ui:Button Content="确认核销锁定" Command="{Binding ConfirmAndLockCommand}" IsEnabled="{Binding CanConfirmLock}" Margin="0,0,8,0" />
-                <ui:Button Content="导出 4-Sheet 差异报告" Command="{Binding ExportReportCommand}" IsEnabled="{Binding HasOutcome}" />
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" IsEnabled="{Binding IsNotBusy}">
+                <ui:Button Content="选择供应商格式 A 文件" Command="{Binding PickSupplierFileCommand}" Margin="0,0,6,0" />
+                <ui:Button Content="开始对账比对" Appearance="Primary" Command="{Binding RunReconciliationCommand}" Margin="0,0,6,0" />
+                <ui:Button Content="确认核销锁定" Command="{Binding ConfirmAndLockCommand}" IsEnabled="{Binding CanConfirmLock}" Margin="0,0,6,0" />
+                <ui:Button Content="导出多表差异报告" Command="{Binding ExportReportCommand}" IsEnabled="{Binding HasOutcome}" />
             </StackPanel>
         </DockPanel>
 
-        <Border Grid.Row="2" Background="#F9FAFB" BorderBrush="#E5E7EB" BorderThickness="1" CornerRadius="8" Padding="10" Margin="0,0,0,10">
+        <Border Grid.Row="2" Background="#F9FAFB" BorderBrush="#E5E7EB" BorderThickness="1" CornerRadius="6" Padding="8,5,8,1" Margin="0,0,0,6">
             <WrapPanel VerticalAlignment="Center" IsEnabled="{Binding IsNotBusy}">
-                <StackPanel Orientation="Horizontal" Margin="0,0,12,4" VerticalAlignment="Center">
-                    <TextBlock Text="对账供应商：" VerticalAlignment="Center" Foreground="#4B5563" />
-                    <ComboBox Width="190" ItemsSource="{Binding SupplierOptions}" SelectedItem="{Binding SelectedSupplier}" DisplayMemberPath="DisplayName" />
+                <StackPanel Orientation="Horizontal" Margin="0,0,8,4" VerticalAlignment="Center">
+                    <TextBlock Text="对账供应商：" FontSize="12" VerticalAlignment="Center" Foreground="#4B5563" />
+                    <ComboBox Width="165" ItemsSource="{Binding SupplierOptions}" SelectedItem="{Binding SelectedSupplier}" DisplayMemberPath="DisplayName" />
                 </StackPanel>
 
-                <StackPanel Orientation="Horizontal" Margin="0,0,12,4" VerticalAlignment="Center">
-                    <TextBlock Text="范围：" VerticalAlignment="Center" Foreground="#4B5563" />
-                    <DatePicker Width="115" SelectedDate="{Binding DateFrom}" />
-                    <TextBlock Text=" 至 " VerticalAlignment="Center" Foreground="#6B7280" />
-                    <DatePicker Width="115" SelectedDate="{Binding DateTo}" />
-                    <CheckBox Content="按业务年月匹配" IsChecked="{Binding FilterByRefYearMonth}" VerticalAlignment="Center" Margin="6,0,0,0" />
+                <StackPanel Orientation="Horizontal" Margin="0,0,8,4" VerticalAlignment="Center">
+                    <TextBlock Text="范围：" FontSize="12" VerticalAlignment="Center" Foreground="#4B5563" />
+                    <DatePicker Width="128" SelectedDate="{Binding DateFrom}" />
+                    <TextBlock Text=" 至 " FontSize="12" VerticalAlignment="Center" Foreground="#6B7280" />
+                    <DatePicker Width="128" SelectedDate="{Binding DateTo}" />
+                    <CheckBox Content="按业务年月匹配" IsChecked="{Binding FilterByRefYearMonth}" VerticalAlignment="Center" Margin="5,0,0,0" />
                 </StackPanel>
 
-                <CheckBox Content="允许 ±0.01 元三项尾差通过" IsChecked="{Binding AllowCentTolerance}" VerticalAlignment="Center" Margin="0,0,14,4" />
+                <CheckBox Content="允许 ±0.01 元三项尾差通过" IsChecked="{Binding AllowCentTolerance}" VerticalAlignment="Center" Margin="0,0,10,4" />
 
                 <TextBlock Text="{Binding SupplierFilePath, StringFormat=文件：{0}}"
-                           FontSize="12"
+                           FontSize="11.5"
                            Foreground="#2563EB"
                            VerticalAlignment="Center"
-                           MaxWidth="320"
+                           MaxWidth="260"
                            TextTrimming="CharacterEllipsis"
+                           ToolTip="{Binding SupplierFilePath}"
                            Margin="0,0,0,4" />
             </WrapPanel>
         </Border>
 
-        <UniformGrid Grid.Row="3" Columns="4" Margin="0,0,0,10">
-            <Border Background="#F9FAFB" BorderBrush="#E5E7EB" BorderThickness="1" CornerRadius="8" Padding="10" Margin="0,0,8,0">
+        <UniformGrid Grid.Row="3" Columns="4" Margin="0,0,0,6">
+            <Border Background="#F9FAFB" BorderBrush="#E5E7EB" BorderThickness="1" CornerRadius="6" Padding="8,5" Margin="0,0,6,0">
                 <StackPanel>
-                    <TextBlock Text="我方 / 供应商明细笔数" FontSize="12" Foreground="#6B7280" />
-                    <TextBlock Text="{Binding CountSummaryText}" FontSize="20" FontWeight="Bold" Foreground="#111827" Margin="0,4,0,0" />
+                    <TextBlock Text="我方 / 供应商明细笔数" FontSize="11" Foreground="#6B7280" />
+                    <TextBlock Text="{Binding CountSummaryText}" FontSize="16" FontWeight="Bold" Foreground="#111827" Margin="0,1,0,0" />
                 </StackPanel>
             </Border>
 
-            <Border Background="#ECFDF5" BorderBrush="#A7F3D0" BorderThickness="1" CornerRadius="8" Padding="10" Margin="0,0,8,0">
+            <Border Background="#ECFDF5" BorderBrush="#A7F3D0" BorderThickness="1" CornerRadius="6" Padding="8,5" Margin="0,0,6,0">
                 <StackPanel>
-                    <TextBlock Text="完全一致 / 尾差通过" FontSize="12" Foreground="#065F46" />
-                    <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
-                        <TextBlock Text="{Binding MatchedCount}" FontSize="20" FontWeight="Bold" Foreground="#047857" />
-                        <TextBlock Text=" / " FontSize="16" Foreground="#6EE7B7" />
-                        <TextBlock Text="{Binding ToleranceMatchedCount}" FontSize="20" FontWeight="Bold" Foreground="#2563EB" />
+                    <TextBlock Text="完全一致 / 尾差通过" FontSize="11" Foreground="#065F46" />
+                    <StackPanel Orientation="Horizontal" Margin="0,1,0,0">
+                        <TextBlock Text="{Binding MatchedCount}" FontSize="16" FontWeight="Bold" Foreground="#047857" />
+                        <TextBlock Text=" / " FontSize="13.5" Foreground="#6EE7B7" VerticalAlignment="Center" />
+                        <TextBlock Text="{Binding ToleranceMatchedCount}" FontSize="16" FontWeight="Bold" Foreground="#2563EB" />
                     </StackPanel>
                 </StackPanel>
             </Border>
 
-            <Border Background="#FEF2F2" BorderBrush="#FECACA" BorderThickness="1" CornerRadius="8" Padding="10" Margin="0,0,8,0">
+            <Border Background="#FEF2F2" BorderBrush="#FECACA" BorderThickness="1" CornerRadius="6" Padding="8,5" Margin="0,0,6,0">
                 <StackPanel>
-                    <TextBlock Text="存在差异笔数" FontSize="12" Foreground="#991B1B" />
-                    <TextBlock Text="{Binding DiscrepancyCount}" FontSize="20" FontWeight="Bold" Foreground="#DC2626" Margin="0,4,0,0" />
+                    <TextBlock Text="存在差异笔数" FontSize="11" Foreground="#991B1B" />
+                    <TextBlock Text="{Binding DiscrepancyCount}" FontSize="16" FontWeight="Bold" Foreground="#DC2626" Margin="0,1,0,0" />
                 </StackPanel>
             </Border>
 
-            <Border Background="#EFF6FF" BorderBrush="#BFDBFE" BorderThickness="1" CornerRadius="8" Padding="10">
+            <Border Background="#EFF6FF" BorderBrush="#BFDBFE" BorderThickness="1" CornerRadius="6" Padding="8,5">
                 <StackPanel>
-                    <TextBlock Text="价税合计净差额 (供 - 我)" FontSize="12" Foreground="#1E40AF" />
-                    <TextBlock Text="{Binding DiffGrossDisplay, StringFormat=¥ {0}}" FontSize="19" FontWeight="Bold" Foreground="#1D4ED8" Margin="0,4,0,0" />
-                    <TextBlock FontSize="11" Foreground="#1E3A8A">
-                        <Run Text="我方 ¥" /><Run Text="{Binding InternalGrossDisplay}" /><Run Text=" vs 供方 ¥" /><Run Text="{Binding SupplierGrossDisplay}" />
+                    <TextBlock Text="价税合计净差额 (供 - 我)" FontSize="11" Foreground="#1E40AF" />
+                    <TextBlock Text="{Binding DiffGrossDisplay, StringFormat=¥ {0}}" FontSize="15.5" FontWeight="Bold" Foreground="#1D4ED8" Margin="0,1,0,0" />
+                    <TextBlock FontSize="10.5" Foreground="#1E3A8A" TextTrimming="CharacterEllipsis">
+                        <Run Text="我方 ¥" /><Run Text="{Binding InternalGrossDisplay}" /><Run Text=" / 供方 ¥" /><Run Text="{Binding SupplierGrossDisplay}" />
                     </TextBlock>
                 </StackPanel>
             </Border>
         </UniformGrid>
 
-        <ItemsControl Grid.Row="4" ItemsSource="{Binding Warnings}" Margin="0,0,0,6">
+        <ItemsControl Grid.Row="4" ItemsSource="{Binding Warnings}" Margin="0,0,0,4">
             <ItemsControl.ItemTemplate>
                 <DataTemplate>
-                    <TextBlock Text="{Binding StringFormat=⚠ {0}}" Foreground="#B45309" FontSize="12" TextWrapping="Wrap" Margin="0,1" />
+                    <TextBlock Text="{Binding StringFormat=⚠ {0}}" Foreground="#B45309" FontSize="11.5" TextWrapping="Wrap" Margin="0,1" />
                 </DataTemplate>
             </ItemsControl.ItemTemplate>
         </ItemsControl>
 
         <TabControl Grid.Row="5" SelectedIndex="{Binding SelectedTabIndex}">
             <TabItem Header="逐行明细比对视图">
-                <Grid Margin="0,8,0,0">
+                <Grid Margin="0,5,0,0">
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="*" />
                     </Grid.RowDefinitions>
 
-                    <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="0,0,0,8">
-                        <CheckBox Content="仅显示不匹配差异项" IsChecked="{Binding OnlyShowDiscrepancies}" VerticalAlignment="Center" Margin="0,0,16,0" />
-                        <TextBlock Text="快速定位(图号/单号/品名)：" VerticalAlignment="Center" Foreground="#4B5563" />
-                        <TextBox Width="220" Text="{Binding SpecFilterKeyword, UpdateSourceTrigger=PropertyChanged}" />
+                    <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="0,0,0,5">
+                        <CheckBox Content="仅显示不匹配差异项" IsChecked="{Binding OnlyShowDiscrepancies}" VerticalAlignment="Center" Margin="0,0,12,0" />
+                        <TextBlock Text="快速定位(图号/单号/品名)：" FontSize="12" VerticalAlignment="Center" Foreground="#4B5563" />
+                        <TextBox Width="200" Text="{Binding SpecFilterKeyword, UpdateSourceTrigger=PropertyChanged}" />
                     </StackPanel>
 
                     <DataGrid Grid.Row="1"
@@ -136,7 +137,7 @@
                               HeadersVisibility="Column"
                               GridLinesVisibility="Horizontal"
                               BorderBrush="#E5E7EB"
-                              RowHeight="30">
+                              RowHeight="27">
                         <DataGrid.RowStyle>
                             <Style TargetType="DataGridRow">
                                 <Style.Triggers>
@@ -173,12 +174,12 @@
             </TabItem>
 
             <TabItem Header="按规格(图号)汇总视图">
-                <Grid Margin="0,8,0,0">
+                <Grid Margin="0,5,0,0">
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="*" />
                     </Grid.RowDefinitions>
-                    <TextBlock Grid.Row="0" Text="提示：点击右侧「查看明细」可按该规格(图号)自动下钻到逐行比对视图定位差异来源。" Foreground="#4B5563" Margin="0,0,0,8" />
+                    <TextBlock Grid.Row="0" Text="提示：点击右侧「查看明细」可按该规格(图号)自动下钻到逐行比对视图定位差异来源。" FontSize="11.5" Foreground="#4B5563" Margin="0,0,0,5" />
 
                     <DataGrid Grid.Row="1"
                               ItemsSource="{Binding SpecSummaries}"
@@ -187,7 +188,7 @@
                               HeadersVisibility="Column"
                               GridLinesVisibility="Horizontal"
                               BorderBrush="#E5E7EB"
-                              RowHeight="32">
+                              RowHeight="28">
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="规格(图纸编号)" Binding="{Binding SpecDisplay}" Width="160" />
                             <DataGridTextColumn Header="货品名称" Binding="{Binding MaterialName}" Width="140" />
@@ -200,11 +201,11 @@
                             <DataGridTextColumn Header="供方价税合计" Binding="{Binding SupplierTotalGross, StringFormat=F4}" Width="110" />
                             <DataGridTextColumn Header="净差额(4位)" Binding="{Binding DiffGross, StringFormat=F4}" Width="100" />
                             <DataGridTextColumn Header="差异行数" Binding="{Binding DiscrepancyLineCount}" Width="72" />
-                            <DataGridTemplateColumn Header="下钻" Width="88">
+                            <DataGridTemplateColumn Header="下钻" Width="82">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
                                         <Button Content="查看明细"
-                                                Padding="8,2"
+                                                Style="{StaticResource CompactCellButtonStyle}"
                                                 Command="{Binding DataContext.DrillDownSpecCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                                 CommandParameter="{Binding}" />
                                     </DataTemplate>
@@ -216,19 +217,19 @@
             </TabItem>
 
             <TabItem Header="历史对账记录、明细回溯与反核销">
-                <Grid Margin="0,8,0,0">
+                <Grid Margin="0,5,0,0">
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="1*" />
                         <RowDefinition Height="Auto" />
-                        <RowDefinition Height="1.1*" />
+                        <RowDefinition Height="1.15*" />
                     </Grid.RowDefinitions>
 
                     <!-- P1-3 反核销操作栏 -->
-                    <Border Grid.Row="0" Background="#FEF2F2" BorderBrush="#FECACA" BorderThickness="1" CornerRadius="6" Padding="8" Margin="0,0,0,8">
+                    <Border Grid.Row="0" Background="#FEF2F2" BorderBrush="#FECACA" BorderThickness="1" CornerRadius="6" Padding="8,4" Margin="0,0,0,5">
                         <WrapPanel VerticalAlignment="Center" IsEnabled="{Binding IsNotBusy}">
-                            <TextBlock Text="反核销解锁（选中 CONFIRMED 会话）：" FontWeight="SemiBold" Foreground="#991B1B" VerticalAlignment="Center" Margin="0,0,8,0" />
-                            <TextBox Width="300" Text="{Binding UnconfirmReason, UpdateSourceTrigger=PropertyChanged}" ToolTip="必填：填写反核销原因写入审计日志" Margin="0,0,8,0" />
+                            <TextBlock Text="反核销解锁（选中「已核销锁定」会话）：" FontSize="12" FontWeight="SemiBold" Foreground="#991B1B" VerticalAlignment="Center" Margin="0,0,6,0" />
+                            <TextBox Width="280" Text="{Binding UnconfirmReason, UpdateSourceTrigger=PropertyChanged}" ToolTip="必填：填写反核销原因写入审计日志" Margin="0,0,6,0" />
                             <ui:Button Content="执行反核销并解锁明细" Appearance="Danger" Command="{Binding UnconfirmHistorySessionCommand}" />
                         </WrapPanel>
                     </Border>
@@ -241,13 +242,13 @@
                               HeadersVisibility="Column"
                               GridLinesVisibility="Horizontal"
                               BorderBrush="#E5E7EB"
-                              RowHeight="29">
+                              RowHeight="26">
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="对账会话号" Binding="{Binding SessionNo}" Width="190" />
                             <DataGridTextColumn Header="供应商" Binding="{Binding SupplierName}" Width="160" />
                             <DataGridTextColumn Header="起始日期" Binding="{Binding DateFrom, StringFormat=yyyy-MM-dd}" Width="88" />
                             <DataGridTextColumn Header="结束日期" Binding="{Binding DateTo, StringFormat=yyyy-MM-dd}" Width="88" />
-                            <DataGridTextColumn Header="状态" Binding="{Binding Status}" Width="82" />
+                            <DataGridTextColumn Header="状态" Binding="{Binding StatusDisplay}" Width="88" />
                             <DataGridTextColumn Header="一致" Binding="{Binding MatchedCount}" Width="50" />
                             <DataGridTextColumn Header="尾差" Binding="{Binding ToleranceMatchedCount}" Width="50" />
                             <DataGridTextColumn Header="差异" Binding="{Binding DiscrepancyCount}" Width="50" />
@@ -258,10 +259,10 @@
                     </DataGrid>
 
                     <!-- P2-5 历史明细处理备注栏 -->
-                    <Border Grid.Row="2" Background="#F9FAFB" BorderBrush="#E5E7EB" BorderThickness="1" CornerRadius="6" Padding="8" Margin="0,8,0,6">
+                    <Border Grid.Row="2" Background="#F9FAFB" BorderBrush="#E5E7EB" BorderThickness="1" CornerRadius="6" Padding="8,4" Margin="0,5,0,5">
                         <WrapPanel VerticalAlignment="Center" IsEnabled="{Binding IsNotBusy}">
-                            <TextBlock Text="历史明细差异处理备注：" FontWeight="SemiBold" Foreground="#374151" VerticalAlignment="Center" Margin="0,0,8,0" />
-                            <TextBox Width="360" Text="{Binding EditResolutionNote, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,8,0" />
+                            <TextBlock Text="历史明细差异处理备注：" FontSize="12" FontWeight="SemiBold" Foreground="#374151" VerticalAlignment="Center" Margin="0,0,6,0" />
+                            <TextBox Width="320" Text="{Binding EditResolutionNote, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,6,0" />
                             <ui:Button Content="保存处理备注" Appearance="Primary" Command="{Binding SaveResolutionNoteCommand}" />
                         </WrapPanel>
                     </Border>
@@ -274,9 +275,9 @@
                               HeadersVisibility="Column"
                               GridLinesVisibility="Horizontal"
                               BorderBrush="#E5E7EB"
-                              RowHeight="28">
+                              RowHeight="26">
                         <DataGrid.Columns>
-                            <DataGridTextColumn Header="结果" Binding="{Binding MatchStatus}" Width="125" />
+                            <DataGridTextColumn Header="结果" Binding="{Binding MatchStatusDisplay}" Width="112" />
                             <DataGridTextColumn Header="单号" Binding="{Binding DocNo}" Width="125" />
                             <DataGridTextColumn Header="引用单号" Binding="{Binding RefDocNo}" Width="125" />
                             <DataGridTextColumn Header="货品" Binding="{Binding MaterialName}" Width="115" />

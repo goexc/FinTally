@@ -30,7 +30,7 @@ public sealed class ReconcileLineDisplayRow
         ReconcileMatchStatus.SupplierOnly => "🟣 供应商多出",
         ReconcileMatchStatus.InternalOnly => "🟡 我方多出",
         ReconcileMatchStatus.DuplicateInFile => "🔴 文件内重复",
-        _ => Source.MatchStatus.ToString()
+        _ => Source.MatchStatus.ToDisplayText()
     };
 
     public string MatchTypeLabel => Source.MatchType switch
@@ -300,7 +300,7 @@ public sealed partial class ReconciliationWorkbenchViewModel : ObservableObject,
         if (_currentOutcome is null || !CanConfirmLock) return;
 
         MessageBoxResult confirm = MessageBox.Show(
-            $"确认核销对账会话「{_currentOutcome.Session.SessionNo}」吗？\n\n• 匹配一致的 {_currentOutcome.Result.MatchedCount + _currentOutcome.Result.ToleranceMatchedCount} 条我方明细将被锁定（is_locked=1）；\n• 供应商格式 A 表头的发票号将自动回写到对应我方单据；\n• 系统将在锁定前自动创建本地热备份。",
+            $"确认核销对账会话「{_currentOutcome.Session.SessionNo}」吗？\n\n• 匹配一致的 {_currentOutcome.Result.MatchedCount + _currentOutcome.Result.ToleranceMatchedCount} 条我方明细将被核销锁定；\n• 供应商格式 A 表头的发票号将自动回写到对应我方单据；\n• 系统将在锁定前自动创建本地热备份。",
             "确认核销锁定",
             MessageBoxButton.YesNo,
             MessageBoxImage.Question);
@@ -330,13 +330,13 @@ public sealed partial class ReconciliationWorkbenchViewModel : ObservableObject,
     {
         if (SelectedHistorySession is null)
         {
-            MessageBox.Show("请先在历史记录列表中选中一条状态为 CONFIRMED 的对账会话。", "提示", MessageBoxButton.OK, MessageBoxImage.Information);
+            MessageBox.Show("请先在历史记录列表中选中一条状态为「已核销锁定」的对账会话。", "提示", MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
 
         if (SelectedHistorySession.Status != ReconciliationSessionStatus.Confirmed)
         {
-            MessageBox.Show("仅状态为 CONFIRMED 的历史对账会话需要执行反核销解锁。", "提示", MessageBoxButton.OK, MessageBoxImage.Information);
+            MessageBox.Show("仅状态为「已核销锁定」的历史对账会话需要执行反核销解锁。", "提示", MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
 
@@ -347,7 +347,7 @@ public sealed partial class ReconciliationWorkbenchViewModel : ObservableObject,
         }
 
         MessageBoxResult confirm = MessageBox.Show(
-            $"确定要反核销对账会话「{SelectedHistorySession.SessionNo}」吗？\n\n关联采购明细将被解锁（is_locked=0），并写入审计日志。",
+            $"确定要反核销对账会话「{SelectedHistorySession.SessionNo}」吗？\n\n关联采购明细将被解除核销锁定，并写入审计日志。",
             "确认反核销解锁",
             MessageBoxButton.YesNo,
             MessageBoxImage.Warning);
@@ -402,7 +402,7 @@ public sealed partial class ReconciliationWorkbenchViewModel : ObservableObject,
 
         var dialog = new SaveFileDialog
         {
-            Title = "导出 4-Sheet 供应商对账彩色差异报告 (.xlsx)",
+            Title = "导出供应商对账彩色差异报告 (.xlsx)",
             Filter = "Excel 工作簿 (*.xlsx)|*.xlsx",
             FileName = $"供应商对账报告_{_currentOutcome.SupplierName}_{DateTime.Now:yyyyMMdd_HHmmss}.xlsx"
         };
@@ -413,7 +413,7 @@ public sealed partial class ReconciliationWorkbenchViewModel : ObservableObject,
         try
         {
             await _reconciliationService.Export4SheetReportAsync(dialog.FileName, _currentOutcome);
-            StatusMessage = $"已导出 4-Sheet 彩色差异报告：{Path.GetFileName(dialog.FileName)}";
+            StatusMessage = $"已导出多表彩色差异报告：{Path.GetFileName(dialog.FileName)}";
         }
         catch (Exception ex)
         {
