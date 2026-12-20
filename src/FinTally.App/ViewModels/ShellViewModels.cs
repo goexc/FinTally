@@ -837,7 +837,7 @@ public sealed partial class MainWindowViewModel
 
     [ObservableProperty] private NavItem? _selectedNavItem;
     [ObservableProperty] private object? _currentViewModel;
-    [ObservableProperty] private string _appVersionText = "FinTally v1.1.0 · 高精度本地财务系统";
+    [ObservableProperty] private string _appVersionText = "FinTally v1.2.0 · 高精度本地财务系统";
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(HasGlobalError))] private string _globalErrorBanner = string.Empty;
 
     public bool HasGlobalError => !string.IsNullOrWhiteSpace(GlobalErrorBanner);
