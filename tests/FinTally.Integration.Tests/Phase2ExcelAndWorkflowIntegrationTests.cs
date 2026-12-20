@@ -287,6 +287,244 @@ public sealed class Phase2ExcelAndWorkflowIntegrationTests : IDisposable
         Assert.Equal(2, purTplParsed.Vouchers[0].Items.Count);
     }
 
+    [Fact]
+    public async Task DateFormat_Standardization_ExcelDateYyyyMmDd_AndLegacyImportNormalization()
+    {
+        // 1. 物料模板：下发日期(B)、起始日期(H)、终止日期(I)、同意时间(L) 均为 Excel 日期类型且格式 yyyy-mm-dd
+        string matTpl = Path.Combine(_tempDir, "std_tpl_material.xlsx");
+        await _templateGenerator.GenerateMaterialTemplateAsync(matTpl);
+        using (var wb = new XLWorkbook(matTpl))
+        {
+            IXLWorksheet ws = wb.Worksheets.First();
+            foreach (int col in new[] { 2, 8, 9, 12 })
+            {
+                Assert.Equal("yyyy-mm-dd", ws.Column(col).Style.NumberFormat.Format);
+                for (int r = 2; r <= 3; r++)
+                {
+                    IXLCell c = ws.Cell(r, col);
+                    Assert.Equal(XLDataType.DateTime, c.DataType);
+                    Assert.Equal("yyyy-mm-dd", c.Style.NumberFormat.Format);
+                }
+            }
+
+            Assert.Equal(new DateTime(2026, 1, 5), ws.Cell(2, 2).GetDateTime());
+            Assert.Equal(new DateTime(2026, 1, 1), ws.Cell(2, 8).GetDateTime());
+            Assert.Equal(new DateTime(2026, 12, 31), ws.Cell(2, 9).GetDateTime());
+            Assert.Equal(new DateTime(2026, 1, 6), ws.Cell(2, 12).GetDateTime());
+        }
+
+        // 同时验证 ClosedXML 与 MiniExcel 双通道都能无损回读物料模板并归一化 AgreedAt 为 YYYY-MM-DD
+        ParsedMaterialWorkbook matTplClosedXml = await _materialParser.ParseAsync(matTpl);
+        ParsedMaterialWorkbook matTplMiniExcel = MaterialMasterParser.ParseStreamingMiniExcel(matTpl, CancellationToken.None);
+        Assert.Equal(2, matTplClosedXml.Rows.Count);
+        Assert.Equal(2, matTplMiniExcel.Rows.Count);
+        for (int i = 0; i < 2; i++)
+        {
+            Assert.Equal(new DateOnly(2026, 1, 5), matTplClosedXml.Rows[i].IssueDate);
+            Assert.Equal(new DateOnly(2026, 1, 1), matTplClosedXml.Rows[i].EffectiveFrom);
+            Assert.Equal(new DateOnly(2026, 12, 31), matTplClosedXml.Rows[i].EffectiveTo);
+            Assert.Equal("2026-01-06", matTplClosedXml.Rows[i].AgreedAt);
+
+            Assert.Equal(matTplClosedXml.Rows[i].IssueDate, matTplMiniExcel.Rows[i].IssueDate);
+            Assert.Equal(matTplClosedXml.Rows[i].EffectiveFrom, matTplMiniExcel.Rows[i].EffectiveFrom);
+            Assert.Equal(matTplClosedXml.Rows[i].EffectiveTo, matTplMiniExcel.Rows[i].EffectiveTo);
+            Assert.Equal(matTplClosedXml.Rows[i].AgreedAt, matTplMiniExcel.Rows[i].AgreedAt);
+        }
+
+        // 2. 采购开单示例模板：日期单元格 I2 为 Excel 日期类型且格式 yyyy-mm-dd
+        string purTpl = Path.Combine(_tempDir, "std_tpl_purchase.xlsx");
+        await _templateGenerator.GeneratePurchaseSampleTemplateAsync(purTpl);
+        using (var wb = new XLWorkbook(purTpl))
+        {
+            IXLCell dateCell = wb.Worksheets.First().Cell(2, 9);
+            Assert.Equal(XLDataType.DateTime, dateCell.DataType);
+            Assert.Equal("yyyy-mm-dd", dateCell.Style.NumberFormat.Format);
+            Assert.Equal(new DateTime(2026, 12, 18), dateCell.GetDateTime());
+        }
+
+        // 3. 格式 A 导出：日期单元格 B2 为 Excel 日期类型且格式 yyyy-mm-dd，并可无损回读
+        string formatAPath = Path.Combine(_tempDir, "std_format_a.xlsx");
+        await _formatACodec.ExportAsync(formatAPath,
+        [
+            new FormatAVoucherBlock(
+                "PK-2026-01-00001", new DateOnly(2026, 1, 1), "估价冲回", "测试厂", "INV-01", 100.0000m,
+                [new FormatAItemRow(1, "公司仓库", "测试件", "SP-01", "件", 10m, 10m, 88.4956m, 11.5044m, 100.0000m, "PV-2026-01-00001", 1.0m, 1.0m, 10.0m, 0m)])
+        ]);
+        using (var wb = new XLWorkbook(formatAPath))
+        {
+            IXLCell dateCell = wb.Worksheets.First().Cell(2, 2);
+            Assert.Equal(XLDataType.DateTime, dateCell.DataType);
+            Assert.Equal("yyyy-mm-dd", dateCell.Style.NumberFormat.Format);
+            Assert.Equal(new DateTime(2026, 1, 1), dateCell.GetDateTime());
+        }
+        ParsedFormatAWorkbook formatAParsed = await _formatACodec.ParseAsync(formatAPath);
+        Assert.Equal(new DateOnly(2026, 1, 1), Assert.Single(formatAParsed.Vouchers).DocDate);
+
+        // 4. 核算平铺表导出：ClosedXML 与 MiniExcel 流式通道均为 Excel 日期类型 + yyyy-mm-dd 格式
+        var flatExporter = new AccountingFlatExcelExporter();
+        var sampleDetails = new List<PurchaseDetailView>
+        {
+            new(1, 1, "PK-2026-03-00001", new DateOnly(2026, 3, 15), "估价冲回", "测试厂", null,
+                "公司仓库", "测试件", "SP-01", "件", 10m, 1.0m, "PV-2026-03-00001", "2026-03",
+                CalcStatus.Calculated, ReconcileStatus.Unreconciled, false, 1.0m, 0m, false, 10m, "10", 0.13m,
+                88.4956m, 11.5044m, 100.0000m)
+        };
+        var sampleTotals = new PurchaseTotalsSummary(1, 10m, 88.4956m, 11.5044m, 100.0000m);
+
+        string flatClosedXmlPath = Path.Combine(_tempDir, "std_flat_closedxml.xlsx");
+        await flatExporter.ExportAsync(flatClosedXmlPath, sampleDetails, sampleTotals);
+        string[] closedHeaders;
+        using (var wb = new XLWorkbook(flatClosedXmlPath))
+        {
+            IXLWorksheet ws = wb.Worksheets.First();
+            closedHeaders = Enumerable.Range(1, 22).Select(c => ws.Cell(1, c).GetString()).ToArray();
+            IXLCell dateCell = ws.Cell(2, 2);
+            Assert.Equal(XLDataType.DateTime, dateCell.DataType);
+            Assert.Equal("yyyy-mm-dd", dateCell.Style.NumberFormat.Format);
+            Assert.Equal(new DateTime(2026, 3, 15), dateCell.GetDateTime());
+            Assert.True(ws.Cell(3, 2).IsEmpty()); // 合计行日期列留空
+        }
+
+        string flatMiniExcelPath = Path.Combine(_tempDir, "std_flat_miniexcel.xlsx");
+        await AccountingFlatExcelExporter.ExportStreamingMiniExcelAsync(flatMiniExcelPath, sampleDetails, sampleTotals, CancellationToken.None);
+        using (var wb = new XLWorkbook(flatMiniExcelPath))
+        {
+            IXLWorksheet ws = wb.Worksheets.First();
+            string[] miniHeaders = Enumerable.Range(1, 22).Select(c => ws.Cell(1, c).GetString()).ToArray();
+            Assert.Equal(closedHeaders, miniHeaders); // 双通道 22 列表头顺序必须完全一致
+            Assert.Equal("PK-2026-03-00001", ws.Cell(2, 1).GetString());
+            IXLCell dateCell = ws.Cell(2, 2);
+            Assert.Equal(XLDataType.DateTime, dateCell.DataType);
+            Assert.Equal("yyyy-mm-dd", dateCell.Style.NumberFormat.Format);
+            Assert.Equal(new DateTime(2026, 3, 15), dateCell.GetDateTime());
+            Assert.Equal("合计", ws.Cell(3, 1).GetString());
+            Assert.True(ws.Cell(3, 2).IsEmpty()); // 合计行日期列留空
+        }
+
+        // 5. 物料异常与区间冲突清单导出：日期列均为 Excel 日期类型 + yyyy-mm-dd
+        var auxService = new AuxiliaryExcelService();
+        var dummyRow = new ParsedMaterialPriceRow(
+            2, "1", new DateOnly(2026, 1, 5), "测试厂", "测试件", "SP-01", "SP-01",
+            PricingMode.WeightCappedKg, 1.0m, null, 0.13m,
+            new DateOnly(2026, 1, 1), new DateOnly(2026, 6, 30),
+            null, "同意", "2026-01-06", null, false, null, null);
+        var dummyConflict = new DateRangeConflict(
+            "G", "测试厂", "SP-01", "库内规则#1", "文件第2行",
+            new DateOnly(2026, 4, 1), new DateOnly(2026, 6, 30), "重叠");
+        var dummyPreview = new MaterialImportPreview(
+            "m.xlsx", "m.xlsx", "sha", false, null, null,
+            [dummyRow], [], new DateRangeCheckReport([dummyConflict], []), []);
+
+        string matIssuesPath = Path.Combine(_tempDir, "std_mat_issues.xlsx");
+        await auxService.ExportMaterialIssuesAsync(matIssuesPath, dummyPreview);
+        using (var wb = new XLWorkbook(matIssuesPath))
+        {
+            IXLWorksheet ws1 = wb.Worksheet("物料行校验问题");
+            Assert.Equal(XLDataType.DateTime, ws1.Cell(2, 8).DataType);
+            Assert.Equal("yyyy-mm-dd", ws1.Cell(2, 8).Style.NumberFormat.Format);
+            Assert.Equal(new DateTime(2026, 1, 1), ws1.Cell(2, 8).GetDateTime());
+            Assert.Equal(XLDataType.DateTime, ws1.Cell(2, 9).DataType);
+            Assert.Equal("yyyy-mm-dd", ws1.Cell(2, 9).Style.NumberFormat.Format);
+            Assert.Equal(new DateTime(2026, 6, 30), ws1.Cell(2, 9).GetDateTime());
+
+            IXLWorksheet ws2 = wb.Worksheet("区间重叠冲突");
+            Assert.Equal(XLDataType.DateTime, ws2.Cell(2, 5).DataType);
+            Assert.Equal("yyyy-mm-dd", ws2.Cell(2, 5).Style.NumberFormat.Format);
+            Assert.Equal(new DateTime(2026, 4, 1), ws2.Cell(2, 5).GetDateTime());
+            Assert.Equal(XLDataType.DateTime, ws2.Cell(2, 6).DataType);
+            Assert.Equal("yyyy-mm-dd", ws2.Cell(2, 6).Style.NumberFormat.Format);
+            Assert.Equal(new DateTime(2026, 6, 30), ws2.Cell(2, 6).GetDateTime());
+        }
+
+        // 6. 导入向后兼容：斜杠、简写、点分、中文日期、紧凑 8 位数字及 Excel 原生日期均在 ClosedXML 与 MiniExcel 双通道归一化为 YYYY-MM-DD
+        string legacyMatPath = Path.Combine(_tempDir, "legacy_dates_mat.xlsx");
+        using (var wb = new XLWorkbook())
+        {
+            IXLWorksheet ws = wb.Worksheets.Add("Sheet1");
+            string[] h = ["下发日期", "供应商", "货品名称", "规格型号", "图纸重量/kg", "批准价格元/kg", "起始日期", "终止日期", "同意时间", "税率"];
+            for (int c = 0; c < h.Length; c++) ws.Cell(1, c + 1).Value = h[c];
+
+            // 行 2：斜杠 + 美式 M/d/yyyy + 紧凑数字 20260106
+            ws.Cell(2, 1).Value = "6/30/2026";
+            ws.Cell(2, 2).Value = "测试厂"; ws.Cell(2, 3).Value = "件1"; ws.Cell(2, 4).Value = "LEG-1";
+            ws.Cell(2, 5).Value = 1m; ws.Cell(2, 6).Value = 10m;
+            ws.Cell(2, 7).Value = "2026/1/1"; ws.Cell(2, 8).Value = "2026.06.30"; ws.Cell(2, 9).Value = 20260106; ws.Cell(2, 10).Value = "13%";
+
+            // 行 3：中文日期 + 简写连字符 + 非日期文本同意说明保留原文
+            ws.Cell(3, 1).Value = "2026年7月1日";
+            ws.Cell(3, 2).Value = "测试厂"; ws.Cell(3, 3).Value = "件2"; ws.Cell(3, 4).Value = "LEG-2";
+            ws.Cell(3, 5).Value = 1m; ws.Cell(3, 6).Value = 10m;
+            ws.Cell(3, 7).Value = "2026-7-1"; ws.Cell(3, 8).Value = "2026年12月31日"; ws.Cell(3, 9).Value = "电话确认"; ws.Cell(3, 10).Value = "13%";
+
+            // 行 4：斜杠带时间 -> 同意时间归一化为 YYYY-MM-DD
+            ws.Cell(4, 1).Value = new DateTime(2026, 2, 3);
+            ws.Cell(4, 2).Value = "测试厂"; ws.Cell(4, 3).Value = "件3"; ws.Cell(4, 4).Value = "LEG-3";
+            ws.Cell(4, 5).Value = 1m; ws.Cell(4, 6).Value = 10m;
+            ws.Cell(4, 7).Value = "2026/02/01"; ws.Cell(4, 8).Value = "2026/02/28"; ws.Cell(4, 9).Value = "2026/02/04 10:30:00"; ws.Cell(4, 10).Value = "13%";
+
+            wb.SaveAs(legacyMatPath);
+        }
+
+        ParsedMaterialWorkbook legacyClosed = await _materialParser.ParseAsync(legacyMatPath);
+        ParsedMaterialWorkbook legacyMini = MaterialMasterParser.ParseStreamingMiniExcel(legacyMatPath, CancellationToken.None);
+        Assert.Equal(3, legacyClosed.Rows.Count);
+        Assert.Equal(3, legacyMini.Rows.Count);
+
+        Assert.Equal(new DateOnly(2026, 6, 30), legacyClosed.Rows[0].IssueDate);
+        Assert.Equal(new DateOnly(2026, 1, 1), legacyClosed.Rows[0].EffectiveFrom);
+        Assert.Equal(new DateOnly(2026, 6, 30), legacyClosed.Rows[0].EffectiveTo);
+        Assert.Equal("2026-01-06", legacyClosed.Rows[0].AgreedAt);
+
+        Assert.Equal(new DateOnly(2026, 7, 1), legacyClosed.Rows[1].IssueDate);
+        Assert.Equal(new DateOnly(2026, 7, 1), legacyClosed.Rows[1].EffectiveFrom);
+        Assert.Equal(new DateOnly(2026, 12, 31), legacyClosed.Rows[1].EffectiveTo);
+        Assert.Equal("电话确认", legacyClosed.Rows[1].AgreedAt);
+
+        Assert.Equal(new DateOnly(2026, 2, 3), legacyClosed.Rows[2].IssueDate);
+        Assert.Equal(new DateOnly(2026, 2, 1), legacyClosed.Rows[2].EffectiveFrom);
+        Assert.Equal(new DateOnly(2026, 2, 28), legacyClosed.Rows[2].EffectiveTo);
+        Assert.Equal("2026-02-04", legacyClosed.Rows[2].AgreedAt);
+
+        for (int i = 0; i < 3; i++)
+        {
+            Assert.Null(legacyClosed.Rows[i].ValidationError);
+            Assert.Null(legacyMini.Rows[i].ValidationError);
+            Assert.Equal(legacyClosed.Rows[i].IssueDate, legacyMini.Rows[i].IssueDate);
+            Assert.Equal(legacyClosed.Rows[i].EffectiveFrom, legacyMini.Rows[i].EffectiveFrom);
+            Assert.Equal(legacyClosed.Rows[i].EffectiveTo, legacyMini.Rows[i].EffectiveTo);
+            Assert.Equal(legacyClosed.Rows[i].AgreedAt, legacyMini.Rows[i].AgreedAt);
+        }
+
+        // 7. 第三方采购开单解析器兼容 Excel 原生日期、斜杠简写与中文日期
+        string legacyPurPath = Path.Combine(_tempDir, "legacy_dates_pur.xlsx");
+        using (var wb = new XLWorkbook())
+        {
+            IXLWorksheet ws = wb.Worksheets.Add("Sheet1");
+            ws.Cell(1, 6).Value = "采购开单";
+            ws.Cell(2, 8).Value = "日期"; ws.Cell(2, 9).Value = "2026/1/5";
+            ws.Cell(2, 10).Value = "单号"; ws.Cell(2, 11).Value = "PK-2026-01-00011";
+            ws.Cell(4, 3).Value = "供应商"; ws.Cell(4, 4).Value = "测试厂";
+            string[] h = ["仓库名称", "货品名称", "规格", "单位", "数量", "引用单号"];
+            for (int c = 0; c < h.Length; c++) ws.Cell(6, c + 1).Value = h[c];
+            ws.Cell(7, 1).Value = "库"; ws.Cell(7, 2).Value = "件A"; ws.Cell(7, 3).Value = "S1"; ws.Cell(7, 4).Value = "件"; ws.Cell(7, 5).Value = 10m; ws.Cell(7, 6).Value = "PV-2026-01-00001";
+            ws.Cell(8, 1).Value = "合计"; ws.Cell(8, 5).Value = 10m;
+
+            ws.Cell(11, 6).Value = "采购开单";
+            ws.Cell(12, 8).Value = "日期"; ws.Cell(12, 9).Value = "2026年1月6日";
+            ws.Cell(12, 10).Value = "单号"; ws.Cell(12, 11).Value = "PK-2026-01-00012";
+            ws.Cell(14, 3).Value = "供应商"; ws.Cell(14, 4).Value = "测试厂";
+            for (int c = 0; c < h.Length; c++) ws.Cell(16, c + 1).Value = h[c];
+            ws.Cell(17, 1).Value = "库"; ws.Cell(17, 2).Value = "件B"; ws.Cell(17, 3).Value = "S2"; ws.Cell(17, 4).Value = "件"; ws.Cell(17, 5).Value = 5m; ws.Cell(17, 6).Value = "PV-2026-01-00002";
+            ws.Cell(18, 1).Value = "合计"; ws.Cell(18, 5).Value = 5m;
+            wb.SaveAs(legacyPurPath);
+        }
+
+        ParsedPurchaseWorkbook legacyPurParsed = await _purchaseParser.ParseAsync(legacyPurPath);
+        Assert.Equal(2, legacyPurParsed.Vouchers.Count);
+        Assert.Equal(new DateOnly(2026, 1, 5), legacyPurParsed.Vouchers[0].DocDate);
+        Assert.Equal(new DateOnly(2026, 1, 6), legacyPurParsed.Vouchers[1].DocDate);
+    }
+
     private static void CreateAttachment1MultiVoucherWorkbook(string path)
     {
         using var wb = new XLWorkbook();
