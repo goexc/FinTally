@@ -21,6 +21,20 @@ public interface IBackupService
     Task<BackupInfo> CreateOnlineBackupAsync(string reason, CancellationToken ct = default);
     IReadOnlyList<BackupInfo> ListBackups();
     Task RestoreFromBackupAsync(string backupFilePath, CancellationToken ct = default);
+    bool SetBackupPinned(string backupFileName, bool isPinned);
+    Task<BackupInfo> ExportBackupSnapshotAsync(string destinationFilePath, CancellationToken ct = default);
+    Task<MirrorSyncResult> SyncBackupsToMirrorAsync(CancellationToken ct = default);
+}
+
+public interface IStorageLocationService
+{
+    StorageLocationInfo CurrentLocation { get; }
+    Task<TargetDirectoryInspectionResult> InspectTargetDirectoryAsync(string targetDataRoot, CancellationToken ct = default);
+    Task<DataRootSwitchResult> SwitchOrMigrateDataRootAsync(
+        string targetDataRoot,
+        DataRootSwitchMode switchMode,
+        CancellationToken ct = default);
+    void EnsureSafetyNoticeFiles(string dataRootDirectory, string? mirrorDirectory = null);
 }
 
 public interface ISupplierRepository

@@ -9,6 +9,8 @@ public static class AppSettingKeys
     public const string ToleranceAmountScaled4 = "tolerance_amount_scaled4";
     public const string MinimizeToTrayOnClose = "tray_minimize_on_close";
     public const string MinimizeToTrayOnMinimize = "tray_minimize_on_minimize";
+    public const string MirrorBackupDirectory = "mirror_backup_directory";
+    public const string ProtectBackupFilesReadOnly = "protect_backup_files_readonly";
 }
 
 public sealed class DatabaseOptions
@@ -16,7 +18,67 @@ public sealed class DatabaseOptions
     public string DatabasePath { get; set; } = string.Empty;
     public string BackupDirectory { get; set; } = string.Empty;
     public int MaxBackupRetentionCount { get; set; } = 30;
+    public string? MirrorBackupDirectory { get; set; }
+    public bool ProtectBackupFilesReadOnly { get; set; } = true;
 }
+
+public enum StorageLocationMode
+{
+    DefaultLocalAppData = 0,
+    CustomDirectory = 1,
+    PortableDirectory = 2
+}
+
+public enum DataRootSwitchMode
+{
+    MigrateCurrentLedger = 0,
+    AttachExistingLedger = 1
+}
+
+public sealed record StorageLocationInfo(
+    string DataRootDirectory,
+    string DatabasePath,
+    string BackupDirectory,
+    string LogDirectory,
+    StorageLocationMode Mode,
+    bool IsOnSystemDrive,
+    string? RecommendedNonSystemRoot,
+    bool RecommendedRootHasExistingDatabase,
+    string BootstrapConfigFilePath,
+    string? BootstrapNotice = null,
+    bool ConfiguredCustomRootUnavailable = false,
+    string? UnavailableConfiguredRoot = null)
+{
+    public string ModeDisplay => Mode switch
+    {
+        StorageLocationMode.PortableDirectory => "便携模式（portable.mode）",
+        StorageLocationMode.CustomDirectory => "自定义数据目录",
+        _ => "默认用户目录（LocalAppData）"
+    };
+}
+
+public sealed record TargetDirectoryInspectionResult(
+    bool IsValid,
+    string NormalizedDataRoot,
+    bool HasExistingDatabase,
+    bool ExistingDatabaseValid,
+    bool IsOnSystemDrive,
+    string Message);
+
+public sealed record DataRootSwitchResult(
+    string TargetDataRoot,
+    string TargetDatabasePath,
+    DataRootSwitchMode SwitchMode,
+    int CopiedBackupCount,
+    bool RestartRequired,
+    string Summary);
+
+public sealed record MirrorSyncResult(
+    string MirrorDirectory,
+    int CopiedCount,
+    int SkippedExistingCount,
+    int FailedCount,
+    IReadOnlyList<string> Warnings);
 
 public sealed class TrayPersistenceOptions
 {
@@ -55,7 +117,21 @@ public sealed record BackupInfo(
     string FileName,
     long SizeBytes,
     DateTime CreatedAtLocal,
-    string Reason);
+    string Reason,
+    bool IsPinned = false,
+    bool IsReadOnly = false,
+    bool MirroredSuccessfully = false,
+    string? MirrorFilePath = null,
+    string? MirrorWarning = null)
+{
+    public string ProtectionDisplay => (IsPinned, IsReadOnly) switch
+    {
+        (true, true) => "★ 已锁定 · 只读",
+        (true, false) => "★ 已锁定",
+        (false, true) => "只读保护",
+        _ => "常规"
+    };
+}
 
 public sealed record DashboardSummary(
     long SupplierCount,
