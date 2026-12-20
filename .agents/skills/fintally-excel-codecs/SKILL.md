@@ -17,6 +17,7 @@ description: >-
 - **共享只读 + 流式哈希**：打开待导入 `.xlsx` 必须使用 `ExcelCellHelper.OpenWorkbookReadOnly`（`FileShare.ReadWrite`，流式计算 SHA-256 后复位流构造 `XLWorkbook` 并即刻释放 `FileStream`），杜绝占用用户正在 Excel 中打开的文件，并避免 `File.ReadAllBytes` 二次内存拷贝。
 - **消除 IEEE-754 尾数伪影**：ClosedXML/MiniExcel 读出的 `double` 数值必须经 `FinanceMath.NormalizeExcelDouble(raw)`（`"G15"`）再转 `decimal`，绝不直接 `(decimal)cell.GetDouble()`。
 - **表头键值相邻格防越界**：读取横排元信息（如「日期」「单号」「发票号」「供应商」）统一调用 `ExcelCellHelper.FindAdjacentCell`，其遇到右侧 `KnownHeaderLabels` 会立即返回 `null`，防止空白字段越界误吞相邻标签（P1-5）。
+- **统一日期标准（`YYYY-MM-DD`）**：所有导入模板与导出报表中的日期单元格统一调用 `ExcelCellHelper.SetDateCell` 写入 Excel 原生日期类型并设置单元格格式 `yyyy-mm-dd`（如 `2026-01-01`，MiniExcel 流式通道通过 `OpenXmlConfiguration` + `DynamicExcelColumn` 同步保持一致）；导入解析（ClosedXML 与 MiniExcel 双通道）共用 `ExcelCellHelper.TryReadDateOnly` / `TryParseDateObject` / `ReadNormalizedDateOrText`，兼容历史斜杠、简写、点分、中文日期、紧凑 8 位数字及 Excel 序列号并统一归一化为 `YYYY-MM-DD`。
 - **异步与取消**：所有解析/导出耗时逻辑包裹在 `Task.Run(..., ct)` 或流式异步中，循环内定期调用 `ct.ThrowIfCancellationRequested()`；输出文件前先 `Directory.CreateDirectory` 确保父目录存在。
 
 ## 2. 分级流式通道（ClosedXML vs MiniExcel）
