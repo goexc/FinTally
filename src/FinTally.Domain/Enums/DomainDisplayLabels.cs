@@ -160,6 +160,7 @@ public static class DomainDisplayLabels
         "SETTINGS_UPDATE" => "更新系统设置",
         "STORAGE_MIGRATE" => "迁移账套目录",
         "STORAGE_ATTACH" => "挂载已有账套",
+        "SYSTEM_CLEAR_ALL_DATA" => "清空系统全部数据",
         _ => string.IsNullOrWhiteSpace(actionType) ? "系统操作" : actionType
     };
 
@@ -175,6 +176,7 @@ public static class DomainDisplayLabels
             "BeforeMaterialImport" => "导入物料价格前自动备份",
             "BeforeMergeSuppliers" => "合并供应商前自动备份",
             "PreRestoreSafety" => "恢复备份前自动安全快照",
+            "PreClearAllDataSafety" => "清空全部数据前自动安全快照",
             _ when trimmed.StartsWith("BeforeRevertMat_", StringComparison.OrdinalIgnoreCase) => "撤销物料批次前自动备份",
             _ when trimmed.StartsWith("BeforeRevert_", StringComparison.OrdinalIgnoreCase) => "撤销采购批次前自动备份",
             _ when trimmed.StartsWith("BeforeReconcileConfirm_", StringComparison.OrdinalIgnoreCase) => "确认核销锁定前自动备份",

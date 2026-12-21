@@ -191,3 +191,9 @@ public interface ISettingsRepository
     Task SetAsync(string key, string value, CancellationToken ct = default);
     Task<IReadOnlyDictionary<string, string>> GetAllAsync(CancellationToken ct = default);
 }
+
+public interface ISystemMaintenanceRepository
+{
+    Task<SystemDataStatistics> GetDataStatisticsAsync(CancellationToken ct = default);
+    Task ClearAllBusinessDataAsync(string auditTargetRef, string auditSummary, CancellationToken ct = default);
+}

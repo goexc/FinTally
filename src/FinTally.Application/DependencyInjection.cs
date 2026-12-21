@@ -15,6 +15,7 @@ public static class DependencyInjection
         services.AddSingleton<PurchaseQueryExportService>();
         services.AddSingleton<AccountingService>();
         services.AddSingleton<ReconciliationService>();
+        services.AddSingleton<SystemMaintenanceService>();
         return services;
     }
 }

@@ -78,8 +78,10 @@ public sealed class DomainDisplayLabelsTests
         Assert.Equal("采购开单导入", DomainDisplayLabels.FormatAuditActionType("IMPORT_PURCHASE"));
         Assert.Equal("确认核销锁定", DomainDisplayLabels.FormatAuditActionType("RECONCILE_CONFIRM"));
         Assert.Equal("更新系统设置", DomainDisplayLabels.FormatAuditActionType("SETTINGS_UPDATE"));
+        Assert.Equal("清空系统全部数据", DomainDisplayLabels.FormatAuditActionType("SYSTEM_CLEAR_ALL_DATA"));
         Assert.Equal("看板快捷热备份", DomainDisplayLabels.FormatBackupReason("DashboardQuickBackup"));
         Assert.Equal("手动创建热备份", DomainDisplayLabels.FormatBackupReason("ManualBackup"));
+        Assert.Equal("清空全部数据前自动安全快照", DomainDisplayLabels.FormatBackupReason("PreClearAllDataSafety"));
         Assert.Equal("撤销采购批次前自动备份", DomainDisplayLabels.FormatBackupReason("BeforeRevert_IMP-20261220"));
     }
 }

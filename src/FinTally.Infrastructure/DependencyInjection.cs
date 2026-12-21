@@ -53,6 +53,7 @@ public static class DependencyInjection
         services.AddSingleton<IReconciliationRepository, ReconciliationRepository>();
         services.AddSingleton<IAuditLogRepository, AuditLogRepository>();
         services.AddSingleton<ISettingsRepository, SettingsRepository>();
+        services.AddSingleton<ISystemMaintenanceRepository, SystemMaintenanceRepository>();
 
         services.AddSingleton<IThirdPartyPurchaseParser, ThirdPartyVoucherBlockParser>();
         services.AddSingleton<IMaterialMasterParser, MaterialMasterParser>();

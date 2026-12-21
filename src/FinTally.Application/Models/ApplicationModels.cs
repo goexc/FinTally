@@ -211,3 +211,36 @@ public sealed record PurchaseTotalsSummary(
     decimal TotalNetAmount,
     decimal TotalTaxAmount,
     decimal TotalGrossAmount);
+
+public sealed record SystemDataStatistics(
+    long SupplierCount,
+    long SupplierAliasCount,
+    long MaterialCount,
+    long PriceRuleCount,
+    long ImportBatchCount,
+    long VoucherCount,
+    long PurchaseItemCount,
+    long LockedPurchaseItemCount,
+    long CalculationCount,
+    long ReconciliationSessionCount,
+    long ReconciliationItemCount,
+    long AuditLogCount)
+{
+    public long TotalBusinessRecords =>
+        SupplierCount
+        + SupplierAliasCount
+        + MaterialCount
+        + PriceRuleCount
+        + ImportBatchCount
+        + VoucherCount
+        + PurchaseItemCount
+        + CalculationCount
+        + ReconciliationSessionCount
+        + ReconciliationItemCount
+        + AuditLogCount;
+}
+
+public sealed record ClearAllDataResult(
+    SystemDataStatistics ClearedStatistics,
+    BackupInfo SafetyBackup,
+    DateTime ClearedAtLocal);
