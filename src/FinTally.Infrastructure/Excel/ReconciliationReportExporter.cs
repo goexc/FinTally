@@ -65,25 +65,25 @@ public sealed class ReconciliationReportExporter : IReconciliationReportExporter
         var s = outcome.Session;
         var r = outcome.Result;
 
-        (string Label, object Value, string? NumFmt)[] kpis =
+        (string Label, object Value, string? NumFmt, ExcelNumericMetric? Metric)[] kpis =
         [
-            ("对账会话号", s.SessionNo, null),
-            ("对账供应商", outcome.SupplierName, null),
-            ("对账单据日期范围", $"{ExcelCellHelper.FormatIsoDate(s.DateFrom)} 至 {ExcelCellHelper.FormatIsoDate(s.DateTo)}", null),
-            ("供应商回传文件", s.SupplierFileName, null),
-            ("金额容差阈值 (元)", s.ToleranceAmount, "#,##0.0000"),
-            ("我方采购明细笔数", r.InternalCount, "#,##0"),
-            ("供应商交货明细笔数", r.SupplierCount, "#,##0"),
-            ("完全一致笔数", r.MatchedCount, "#,##0"),
-            ("尾差通过笔数", r.ToleranceMatchedCount, "#,##0"),
-            ("存在差异笔数", r.DiscrepancyCount, "#,##0"),
-            ("我方价税合计 (4位)", r.InternalGrossTotal, "#,##0.0000"),
-            ("供应商价税合计 (4位)", r.SupplierGrossTotal, "#,##0.0000"),
-            ("价税合计净差额 (供应商 - 我方)", r.DiffGrossTotal, "#,##0.0000")
+            ("对账会话号", s.SessionNo, null, null),
+            ("对账供应商", outcome.SupplierName, null, null),
+            ("对账单据日期范围", $"{ExcelCellHelper.FormatIsoDate(s.DateFrom)} 至 {ExcelCellHelper.FormatIsoDate(s.DateTo)}", null, null),
+            ("供应商回传文件", s.SupplierFileName, null, null),
+            ("金额容差阈值 (元)", s.ToleranceAmount, "#,##0.0000", ExcelNumericMetric.BasePrice),
+            ("我方采购明细笔数", r.InternalCount, "#,##0", ExcelNumericMetric.Quantity),
+            ("供应商交货明细笔数", r.SupplierCount, "#,##0", ExcelNumericMetric.Quantity),
+            ("完全一致笔数", r.MatchedCount, "#,##0", ExcelNumericMetric.Quantity),
+            ("尾差通过笔数", r.ToleranceMatchedCount, "#,##0", ExcelNumericMetric.Quantity),
+            ("存在差异笔数", r.DiscrepancyCount, "#,##0", ExcelNumericMetric.DiffAmount),
+            ("我方价税合计 (4位)", r.InternalGrossTotal, "#,##0.0000", ExcelNumericMetric.GrossAmount),
+            ("供应商价税合计 (4位)", r.SupplierGrossTotal, "#,##0.0000", ExcelNumericMetric.GrossAmount),
+            ("价税合计净差额 (供应商 - 我方)", r.DiffGrossTotal, "#,##0.0000", ExcelNumericMetric.DiffAmount)
         ];
 
         int row = 3;
-        foreach ((string label, object val, string? fmt) in kpis)
+        foreach ((string label, object val, string? fmt, ExcelNumericMetric? metric) in kpis)
         {
             ws.Cell(row, 1).Value = label;
             ws.Cell(row, 1).Style.Font.Bold = true;
@@ -98,6 +98,11 @@ public sealed class ReconciliationReportExporter : IReconciliationReportExporter
             {
                 vCell.Style.NumberFormat.Format = fmt;
                 vCell.Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Right;
+            }
+
+            if (metric.HasValue)
+            {
+                ExcelNumericColumnPalette.ApplyDataCell(vCell, metric.Value);
             }
 
             row++;
@@ -179,10 +184,22 @@ public sealed class ReconciliationReportExporter : IReconciliationReportExporter
             cell.Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
         }
 
+        ExcelNumericColumnPalette.ApplyHeader(ws.Cell(1, 7), ExcelNumericMetric.Quantity);
+        ExcelNumericColumnPalette.ApplyHeader(ws.Cell(1, 8), ExcelNumericMetric.Quantity);
+        ExcelNumericColumnPalette.ApplyHeader(ws.Cell(1, 9), ExcelNumericMetric.Weight);
+        ExcelNumericColumnPalette.ApplyHeader(ws.Cell(1, 10), ExcelNumericMetric.Weight);
+        ExcelNumericColumnPalette.ApplyHeader(ws.Cell(1, 11), ExcelNumericMetric.WeightDeviation);
+        ExcelNumericColumnPalette.ApplyHeader(ws.Cell(1, 12), ExcelNumericMetric.WeightDeviation);
+        ExcelNumericColumnPalette.ApplyHeader(ws.Cell(1, 13), ExcelNumericMetric.GrossAmount);
+        ExcelNumericColumnPalette.ApplyHeader(ws.Cell(1, 14), ExcelNumericMetric.GrossAmount);
+        ExcelNumericColumnPalette.ApplyHeader(ws.Cell(1, 15), ExcelNumericMetric.DiffAmount);
+
         int row = 2;
         foreach (ReconcileLineResult line in lines)
         {
             ct.ThrowIfCancellationRequested();
+
+            ws.Range(row, 1, row, headers.Length).Style.Fill.BackgroundColor = GetStatusColor(line.MatchStatus);
 
             ws.Cell(row, 1).Value = FormatStatusLabel(line.MatchStatus);
             ws.Cell(row, 2).Value = line.MatchType switch
@@ -197,18 +214,25 @@ public sealed class ReconciliationReportExporter : IReconciliationReportExporter
             SetText(ws.Cell(row, 6), line.Spec);
 
             if (line.InternalRow is not null) SetNum(ws.Cell(row, 7), line.InternalRow.Quantity, "0.######");
+            ExcelNumericColumnPalette.ApplyDataCell(ws.Cell(row, 7), ExcelNumericMetric.Quantity);
             if (line.SupplierRow is not null) SetNum(ws.Cell(row, 8), line.SupplierRow.Quantity, "0.######");
+            ExcelNumericColumnPalette.ApplyDataCell(ws.Cell(row, 8), ExcelNumericMetric.Quantity);
             if (line.InternalRow?.DeliveryWeight is decimal iw) SetNum(ws.Cell(row, 9), iw, "0.######");
+            ExcelNumericColumnPalette.ApplyDataCell(ws.Cell(row, 9), ExcelNumericMetric.Weight);
             if (line.SupplierRow?.DeliveryWeight is decimal sw) SetNum(ws.Cell(row, 10), sw, "0.######");
+            ExcelNumericColumnPalette.ApplyDataCell(ws.Cell(row, 10), ExcelNumericMetric.Weight);
             if (line.InternalRow?.UnitWeightDeviation is decimal id) SetNum(ws.Cell(row, 11), id, "0.######");
+            ExcelNumericColumnPalette.ApplyDataCell(ws.Cell(row, 11), ExcelNumericMetric.WeightDeviation);
             if (line.SupplierRow?.UnitWeightDeviation is decimal sd) SetNum(ws.Cell(row, 12), sd, "0.######");
+            ExcelNumericColumnPalette.ApplyDataCell(ws.Cell(row, 12), ExcelNumericMetric.WeightDeviation);
             if (line.InternalRow?.GrossAmount is decimal ig) SetNum(ws.Cell(row, 13), ig, "#,##0.0000");
+            ExcelNumericColumnPalette.ApplyDataCell(ws.Cell(row, 13), ExcelNumericMetric.GrossAmount);
             if (line.SupplierRow?.GrossAmount is decimal sg) SetNum(ws.Cell(row, 14), sg, "#,##0.0000");
+            ExcelNumericColumnPalette.ApplyDataCell(ws.Cell(row, 14), ExcelNumericMetric.GrossAmount);
             if (line.DiffGross is decimal dg) SetNum(ws.Cell(row, 15), dg, "#,##0.0000");
+            ExcelNumericColumnPalette.ApplyDataCell(ws.Cell(row, 15), ExcelNumericMetric.DiffAmount);
 
             SetText(ws.Cell(row, 16), line.DiffSummary);
-
-            ws.Range(row, 1, row, headers.Length).Style.Fill.BackgroundColor = GetStatusColor(line.MatchStatus);
             row++;
         }
 
@@ -244,27 +268,46 @@ public sealed class ReconciliationReportExporter : IReconciliationReportExporter
             cell.Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
         }
 
+        ExcelNumericColumnPalette.ApplyHeader(ws.Cell(1, 3), ExcelNumericMetric.Quantity);
+        ExcelNumericColumnPalette.ApplyHeader(ws.Cell(1, 4), ExcelNumericMetric.Quantity);
+        ExcelNumericColumnPalette.ApplyHeader(ws.Cell(1, 5), ExcelNumericMetric.Quantity);
+        ExcelNumericColumnPalette.ApplyHeader(ws.Cell(1, 6), ExcelNumericMetric.Quantity);
+        ExcelNumericColumnPalette.ApplyHeader(ws.Cell(1, 7), ExcelNumericMetric.DiffAmount);
+        ExcelNumericColumnPalette.ApplyHeader(ws.Cell(1, 8), ExcelNumericMetric.GrossAmount);
+        ExcelNumericColumnPalette.ApplyHeader(ws.Cell(1, 9), ExcelNumericMetric.GrossAmount);
+        ExcelNumericColumnPalette.ApplyHeader(ws.Cell(1, 10), ExcelNumericMetric.DiffAmount);
+        ExcelNumericColumnPalette.ApplyHeader(ws.Cell(1, 11), ExcelNumericMetric.DiffAmount);
+
         int row = 2;
         foreach (ReconcileSpecSummary s in summaries)
         {
             ct.ThrowIfCancellationRequested();
 
-            SetText(ws.Cell(row, 1), s.SpecDisplay);
-            SetText(ws.Cell(row, 2), s.MaterialName);
-            ws.Cell(row, 3).Value = s.InternalLineCount;
-            ws.Cell(row, 4).Value = s.SupplierLineCount;
-            SetNum(ws.Cell(row, 5), s.InternalTotalQty, "0.######");
-            SetNum(ws.Cell(row, 6), s.SupplierTotalQty, "0.######");
-            SetNum(ws.Cell(row, 7), s.DiffQty, "0.######");
-            SetNum(ws.Cell(row, 8), s.InternalTotalGross, "#,##0.0000");
-            SetNum(ws.Cell(row, 9), s.SupplierTotalGross, "#,##0.0000");
-            SetNum(ws.Cell(row, 10), s.DiffGross, "#,##0.0000");
-            ws.Cell(row, 11).Value = s.DiscrepancyLineCount;
-
             if (s.DiscrepancyLineCount > 0 || s.DiffGross != 0m || s.DiffQty != 0m)
             {
                 ws.Range(row, 1, row, headers.Length).Style.Fill.BackgroundColor = XLColor.FromHtml("#FEF2F2");
             }
+
+            SetText(ws.Cell(row, 1), s.SpecDisplay);
+            SetText(ws.Cell(row, 2), s.MaterialName);
+            ws.Cell(row, 3).Value = s.InternalLineCount;
+            ExcelNumericColumnPalette.ApplyDataCell(ws.Cell(row, 3), ExcelNumericMetric.Quantity);
+            ws.Cell(row, 4).Value = s.SupplierLineCount;
+            ExcelNumericColumnPalette.ApplyDataCell(ws.Cell(row, 4), ExcelNumericMetric.Quantity);
+            SetNum(ws.Cell(row, 5), s.InternalTotalQty, "0.######");
+            ExcelNumericColumnPalette.ApplyDataCell(ws.Cell(row, 5), ExcelNumericMetric.Quantity);
+            SetNum(ws.Cell(row, 6), s.SupplierTotalQty, "0.######");
+            ExcelNumericColumnPalette.ApplyDataCell(ws.Cell(row, 6), ExcelNumericMetric.Quantity);
+            SetNum(ws.Cell(row, 7), s.DiffQty, "0.######");
+            ExcelNumericColumnPalette.ApplyDataCell(ws.Cell(row, 7), ExcelNumericMetric.DiffAmount);
+            SetNum(ws.Cell(row, 8), s.InternalTotalGross, "#,##0.0000");
+            ExcelNumericColumnPalette.ApplyDataCell(ws.Cell(row, 8), ExcelNumericMetric.GrossAmount);
+            SetNum(ws.Cell(row, 9), s.SupplierTotalGross, "#,##0.0000");
+            ExcelNumericColumnPalette.ApplyDataCell(ws.Cell(row, 9), ExcelNumericMetric.GrossAmount);
+            SetNum(ws.Cell(row, 10), s.DiffGross, "#,##0.0000");
+            ExcelNumericColumnPalette.ApplyDataCell(ws.Cell(row, 10), ExcelNumericMetric.DiffAmount);
+            ws.Cell(row, 11).Value = s.DiscrepancyLineCount;
+            ExcelNumericColumnPalette.ApplyDataCell(ws.Cell(row, 11), ExcelNumericMetric.DiffAmount);
 
             row++;
         }

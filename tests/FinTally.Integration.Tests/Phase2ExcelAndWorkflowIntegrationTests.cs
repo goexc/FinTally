@@ -525,6 +525,106 @@ public sealed class Phase2ExcelAndWorkflowIntegrationTests : IDisposable
         Assert.Equal(new DateOnly(2026, 1, 6), legacyPurParsed.Vouchers[1].DocDate);
     }
 
+    [Fact]
+    public async Task ExcelNumericColumns_ApplyPerMetricPastelFillsAndFontColors_WithoutBreakingRoundTrip()
+    {
+        // 1. 格式 A 导出：验证数量/含税单价/金额/税额/价税合计/送货重量/图纸重量/公斤价/偏差重量各自独立浅色底纹与字色
+        string formatAPath = Path.Combine(_tempDir, "colored_format_a.xlsx");
+        await _formatACodec.ExportAsync(formatAPath,
+        [
+            new FormatAVoucherBlock(
+                "PK-2026-01-00099", new DateOnly(2026, 1, 10), "估价冲回", "测试厂", "INV-99", 100.0000m,
+                [new FormatAItemRow(1, "公司仓库", "抱箍焊合", "SP-99", "件", 10m, 10m, 88.4956m, 11.5044m, 100.0000m, "PV-2026-01-00009", 1.2m, 1.5m, 10.0m, -0.3m)])
+        ]);
+
+        using (var wb = new XLWorkbook(formatAPath))
+        {
+            IXLWorksheet ws = wb.Worksheets.First();
+            // 表头第 4 行 & 数据第 5 行 & 合计第 6 行
+            Assert.Equal(XLColor.FromHtml("#E0F2FE"), ws.Cell(4, 5).Style.Fill.BackgroundColor);  // 数量表头
+            Assert.Equal(XLColor.FromHtml("#F0F9FF"), ws.Cell(5, 5).Style.Fill.BackgroundColor);  // 数量数据
+            Assert.Equal(XLColor.FromHtml("#0369A1"), ws.Cell(5, 5).Style.Font.FontColor);
+
+            Assert.Equal(XLColor.FromHtml("#FFF3E6"), ws.Cell(5, 6).Style.Fill.BackgroundColor);  // 含税单价
+            Assert.Equal(XLColor.FromHtml("#C2410C"), ws.Cell(5, 6).Style.Font.FontColor);
+
+            Assert.Equal(XLColor.FromHtml("#F5F3FF"), ws.Cell(5, 7).Style.Fill.BackgroundColor);  // 金额(非税)
+            Assert.Equal(XLColor.FromHtml("#6D28D9"), ws.Cell(5, 7).Style.Font.FontColor);
+
+            Assert.Equal(XLColor.FromHtml("#ECFEFF"), ws.Cell(5, 8).Style.Fill.BackgroundColor);  // 税额
+            Assert.Equal(XLColor.FromHtml("#0E7490"), ws.Cell(5, 8).Style.Font.FontColor);
+
+            Assert.Equal(XLColor.FromHtml("#EFF6FF"), ws.Cell(5, 9).Style.Fill.BackgroundColor);  // 价税合计
+            Assert.Equal(XLColor.FromHtml("#1D4ED8"), ws.Cell(5, 9).Style.Font.FontColor);
+            Assert.True(ws.Cell(5, 9).Style.Font.Bold);
+
+            Assert.Equal(XLColor.FromHtml("#ECFDF5"), ws.Cell(5, 11).Style.Fill.BackgroundColor); // 送货重量
+            Assert.Equal(XLColor.FromHtml("#ECFDF5"), ws.Cell(5, 12).Style.Fill.BackgroundColor); // 图纸重量
+            Assert.Equal(XLColor.FromHtml("#FEFCE8"), ws.Cell(5, 13).Style.Fill.BackgroundColor); // 公斤价
+            Assert.Equal(XLColor.FromHtml("#F0FDFA"), ws.Cell(5, 14).Style.Fill.BackgroundColor); // 送货-图纸偏差
+
+            Assert.Equal(XLColor.FromHtml("#DBEAFE"), ws.Cell(6, 9).Style.Fill.BackgroundColor);  // 合计行价税合计
+        }
+
+        // 回读依然零预警无损
+        ParsedFormatAWorkbook parsedA = await _formatACodec.ParseAsync(formatAPath);
+        Assert.Empty(parsedA.Warnings);
+        Assert.Equal(100.0000m, Assert.Single(parsedA.Vouchers).DeclaredGrossTotal);
+
+        // 2. 财务核算平铺汇总表（ClosedXML 通道）：10 个数值列配色正确
+        var flatExporter = new AccountingFlatExcelExporter();
+        string flatPath = Path.Combine(_tempDir, "colored_flat.xlsx");
+        await flatExporter.ExportAsync(
+            flatPath,
+            [
+                new PurchaseDetailView(1, 1, "PK-2026-01-00099", new DateOnly(2026, 1, 10), "估价冲回", "测试厂", null,
+                    "公司仓库", "抱箍焊合", "SP-99", "件", 10m, 1.2m, "PV-2026-01-00009", "2026-01",
+                    CalcStatus.Calculated, ReconcileStatus.Unreconciled, false, 1.5m, -0.3m, false, 10m, "10", 0.13m,
+                    88.4956m, 11.5044m, 100.0000m)
+            ],
+            new PurchaseTotalsSummary(1, 10m, 88.4956m, 11.5044m, 100.0000m));
+
+        using (var wb = new XLWorkbook(flatPath))
+        {
+            IXLWorksheet ws = wb.Worksheets.First();
+            Assert.Equal(XLColor.FromHtml("#F0F9FF"), ws.Cell(2, 9).Style.Fill.BackgroundColor);  // 数量
+            Assert.Equal(XLColor.FromHtml("#ECFDF5"), ws.Cell(2, 12).Style.Fill.BackgroundColor); // 送货重量
+            Assert.Equal(XLColor.FromHtml("#ECFDF5"), ws.Cell(2, 13).Style.Fill.BackgroundColor); // 图纸重量
+            Assert.Equal(XLColor.FromHtml("#F0FDFA"), ws.Cell(2, 14).Style.Fill.BackgroundColor); // 偏差
+            Assert.Equal(XLColor.FromHtml("#FEFCE8"), ws.Cell(2, 16).Style.Fill.BackgroundColor); // 公斤/固定价
+            Assert.Equal(XLColor.FromHtml("#FFF3E6"), ws.Cell(2, 17).Style.Fill.BackgroundColor); // 含税单价
+            Assert.Equal(XLColor.FromHtml("#F8FAFC"), ws.Cell(2, 18).Style.Fill.BackgroundColor); // 税率
+            Assert.Equal(XLColor.FromHtml("#F5F3FF"), ws.Cell(2, 19).Style.Fill.BackgroundColor); // 非税金额
+            Assert.Equal(XLColor.FromHtml("#ECFEFF"), ws.Cell(2, 20).Style.Fill.BackgroundColor); // 税额
+            Assert.Equal(XLColor.FromHtml("#EFF6FF"), ws.Cell(2, 21).Style.Fill.BackgroundColor); // 价税合计
+            Assert.True(ws.Cell(2, 21).Style.Font.Bold);
+        }
+
+        // 3. 物料与采购模板：数值列着色正确且可干净解析
+        string matTpl = Path.Combine(_tempDir, "colored_mat_tpl.xlsx");
+        string purTpl = Path.Combine(_tempDir, "colored_pur_tpl.xlsx");
+        await _templateGenerator.GenerateMaterialTemplateAsync(matTpl);
+        await _templateGenerator.GeneratePurchaseSampleTemplateAsync(purTpl);
+
+        using (var wb = new XLWorkbook(matTpl))
+        {
+            IXLWorksheet ws = wb.Worksheets.First();
+            Assert.Equal(XLColor.FromHtml("#ECFDF5"), ws.Cell(2, 6).Style.Fill.BackgroundColor);  // 图纸重量
+            Assert.Equal(XLColor.FromHtml("#FEFCE8"), ws.Cell(2, 7).Style.Fill.BackgroundColor);  // 批准价格
+            Assert.Equal(XLColor.FromHtml("#F8FAFC"), ws.Cell(2, 14).Style.Fill.BackgroundColor); // 税率
+        }
+
+        using (var wb = new XLWorkbook(purTpl))
+        {
+            IXLWorksheet ws = wb.Worksheets.First();
+            Assert.Equal(XLColor.FromHtml("#F0F9FF"), ws.Cell(7, 5).Style.Fill.BackgroundColor);  // 数量
+            Assert.Equal(XLColor.FromHtml("#FFF3E6"), ws.Cell(7, 6).Style.Fill.BackgroundColor);  // 单价
+            Assert.Equal(XLColor.FromHtml("#F8FAFC"), ws.Cell(7, 7).Style.Fill.BackgroundColor);  // 税率
+            Assert.Equal(XLColor.FromHtml("#ECFEFF"), ws.Cell(7, 8).Style.Fill.BackgroundColor);  // 税款
+            Assert.Equal(XLColor.FromHtml("#F5F3FF"), ws.Cell(7, 9).Style.Fill.BackgroundColor);  // 货款
+        }
+    }
+
     private static void CreateAttachment1MultiVoucherWorkbook(string path)
     {
         using var wb = new XLWorkbook();

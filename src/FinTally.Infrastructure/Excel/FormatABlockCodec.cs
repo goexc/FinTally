@@ -125,6 +125,8 @@ public sealed class FormatABlockCodec : IFormatAExcelCodec
             }
 
             StyleMetaRow(ws.Range(row, 1, row, 14));
+            ExcelNumericColumnPalette.ApplyHeader(ws.Cell(row, 9), ExcelNumericMetric.GrossAmount);
+            ExcelNumericColumnPalette.ApplyDataCell(ws.Cell(row, 10), ExcelNumericMetric.GrossAmount);
             ws.Row(row).Height = 20;
             row++;
 
@@ -139,6 +141,16 @@ public sealed class FormatABlockCodec : IFormatAExcelCodec
                 headerCell.Style.Alignment.WrapText = true;
                 headerCell.Style.Fill.BackgroundColor = XLColor.FromHtml("#F2F4F7");
             }
+
+            ExcelNumericColumnPalette.ApplyHeader(ws.Cell(row, 5), ExcelNumericMetric.Quantity);
+            ExcelNumericColumnPalette.ApplyHeader(ws.Cell(row, 6), ExcelNumericMetric.UnitPrice);
+            ExcelNumericColumnPalette.ApplyHeader(ws.Cell(row, 7), ExcelNumericMetric.NetAmount);
+            ExcelNumericColumnPalette.ApplyHeader(ws.Cell(row, 8), ExcelNumericMetric.TaxAmount);
+            ExcelNumericColumnPalette.ApplyHeader(ws.Cell(row, 9), ExcelNumericMetric.GrossAmount);
+            ExcelNumericColumnPalette.ApplyHeader(ws.Cell(row, 11), ExcelNumericMetric.Weight);
+            ExcelNumericColumnPalette.ApplyHeader(ws.Cell(row, 12), ExcelNumericMetric.Weight);
+            ExcelNumericColumnPalette.ApplyHeader(ws.Cell(row, 13), ExcelNumericMetric.BasePrice);
+            ExcelNumericColumnPalette.ApplyHeader(ws.Cell(row, 14), ExcelNumericMetric.WeightDeviation);
 
             ApplyThinBorders(ws.Range(row, 1, row, 14));
             ws.Row(row).Height = 26;
@@ -155,26 +167,31 @@ public sealed class FormatABlockCodec : IFormatAExcelCodec
                 ws.Cell(row, 4).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
 
                 SetNumberCell(ws.Cell(row, 5), item.Quantity, "0.######");
+                ExcelNumericColumnPalette.ApplyDataCell(ws.Cell(row, 5), ExcelNumericMetric.Quantity);
 
                 if (item.TaxInclusiveUnitPrice.HasValue)
                 {
                     SetNumberCell(ws.Cell(row, 6), item.TaxInclusiveUnitPrice.Value, "0.########");
                 }
+                ExcelNumericColumnPalette.ApplyDataCell(ws.Cell(row, 6), ExcelNumericMetric.UnitPrice);
 
                 if (item.NetAmount.HasValue)
                 {
                     SetNumberCell(ws.Cell(row, 7), item.NetAmount.Value, "#,##0.0000");
                 }
+                ExcelNumericColumnPalette.ApplyDataCell(ws.Cell(row, 7), ExcelNumericMetric.NetAmount);
 
                 if (item.TaxAmount.HasValue)
                 {
                     SetNumberCell(ws.Cell(row, 8), item.TaxAmount.Value, "#,##0.0000");
                 }
+                ExcelNumericColumnPalette.ApplyDataCell(ws.Cell(row, 8), ExcelNumericMetric.TaxAmount);
 
                 if (item.GrossAmount.HasValue)
                 {
                     SetNumberCell(ws.Cell(row, 9), item.GrossAmount.Value, "#,##0.0000");
                 }
+                ExcelNumericColumnPalette.ApplyDataCell(ws.Cell(row, 9), ExcelNumericMetric.GrossAmount);
 
                 SetTextCell(ws.Cell(row, 10), item.RefDocNo);
 
@@ -182,21 +199,25 @@ public sealed class FormatABlockCodec : IFormatAExcelCodec
                 {
                     SetNumberCell(ws.Cell(row, 11), item.DeliveryWeight.Value, "0.######");
                 }
+                ExcelNumericColumnPalette.ApplyDataCell(ws.Cell(row, 11), ExcelNumericMetric.Weight);
 
                 if (item.DrawingWeight.HasValue)
                 {
                     SetNumberCell(ws.Cell(row, 12), item.DrawingWeight.Value, "0.######");
                 }
+                ExcelNumericColumnPalette.ApplyDataCell(ws.Cell(row, 12), ExcelNumericMetric.Weight);
 
                 if (item.PricePerKg.HasValue)
                 {
                     SetNumberCell(ws.Cell(row, 13), item.PricePerKg.Value, "0.######");
                 }
+                ExcelNumericColumnPalette.ApplyDataCell(ws.Cell(row, 13), ExcelNumericMetric.BasePrice);
 
                 if (item.UnitWeightDeviation.HasValue)
                 {
                     SetNumberCell(ws.Cell(row, 14), item.UnitWeightDeviation.Value, "0.######");
                 }
+                ExcelNumericColumnPalette.ApplyDataCell(ws.Cell(row, 14), ExcelNumericMetric.WeightDeviation);
 
                 ws.Row(row).Height = 19;
                 row++;
@@ -208,27 +229,28 @@ public sealed class FormatABlockCodec : IFormatAExcelCodec
             }
 
             // 区块合计行（全部金额统一保留 4 位小数）
+            IXLRange totalRange = ws.Range(row, 1, row, 14);
+            totalRange.Style.Fill.BackgroundColor = XLColor.FromHtml("#FAFAFA");
+
             ws.Cell(row, 1).Value = "合计";
             ws.Cell(row, 1).Style.Font.Bold = true;
             ws.Cell(row, 1).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
 
             SetNumberCell(ws.Cell(row, 5), totalQty, "0.######");
-            ws.Cell(row, 5).Style.Font.Bold = true;
+            ExcelNumericColumnPalette.ApplyTotalCell(ws.Cell(row, 5), ExcelNumericMetric.Quantity);
 
             if (hasAnyCalculated)
             {
                 SetNumberCell(ws.Cell(row, 7), totalNet, "#,##0.0000");
-                ws.Cell(row, 7).Style.Font.Bold = true;
+                ExcelNumericColumnPalette.ApplyTotalCell(ws.Cell(row, 7), ExcelNumericMetric.NetAmount);
 
                 SetNumberCell(ws.Cell(row, 8), totalTax, "#,##0.0000");
-                ws.Cell(row, 8).Style.Font.Bold = true;
+                ExcelNumericColumnPalette.ApplyTotalCell(ws.Cell(row, 8), ExcelNumericMetric.TaxAmount);
 
                 SetNumberCell(ws.Cell(row, 9), totalGross, "#,##0.0000");
-                ws.Cell(row, 9).Style.Font.Bold = true;
+                ExcelNumericColumnPalette.ApplyTotalCell(ws.Cell(row, 9), ExcelNumericMetric.GrossAmount);
             }
 
-            IXLRange totalRange = ws.Range(row, 1, row, 14);
-            totalRange.Style.Fill.BackgroundColor = XLColor.FromHtml("#FAFAFA");
             ApplyThinBorders(totalRange);
             ws.Row(row).Height = 20;
 

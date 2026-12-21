@@ -33,36 +33,15 @@ public sealed class AuxiliaryExcelService : IImportIssuesExporter, IDeliveryWeig
                 ws.Cell(1, c + 1).Style.Fill.BackgroundColor = XLColor.FromHtml("#E2E8F0");
             }
 
+            ExcelNumericColumnPalette.ApplyHeader(ws.Cell(1, 8), ExcelNumericMetric.Quantity);
+            ExcelNumericColumnPalette.ApplyHeader(ws.Cell(1, 9), ExcelNumericMetric.Weight);
+            ExcelNumericColumnPalette.ApplyHeader(ws.Cell(1, 12), ExcelNumericMetric.Quantity);
+            ExcelNumericColumnPalette.ApplyHeader(ws.Cell(1, 13), ExcelNumericMetric.Weight);
+
             int r = 2;
             foreach (PurchasePreviewItem item in preview.Items.Where(i => i.Bucket != ImportRowBucket.New || !string.IsNullOrWhiteSpace(i.RemarkWarning)))
             {
                 ct.ThrowIfCancellationRequested();
-                ws.Cell(r, 1).Value = item.SourceRowNo;
-                ws.Cell(r, 2).Value = item.Bucket.ToDisplayText();
-                ws.Cell(r, 3).Value = item.DocNo;
-                ws.Cell(r, 4).Value = item.RefDocNo;
-                ws.Cell(r, 5).Value = item.SupplierResolvedName;
-                ws.Cell(r, 6).Value = item.MaterialName;
-                ws.Cell(r, 7).Value = item.Spec;
-                ws.Cell(r, 8).Value = item.Quantity;
-                if (item.DeliveryWeight.HasValue) ws.Cell(r, 9).Value = item.DeliveryWeight.Value;
-                ws.Cell(r, 10).Value = item.Remark ?? string.Empty;
-                ws.Cell(r, 11).Value = item.InferredPricingMode switch
-                {
-                    PricingMode.WeightCappedKg => "按公斤计价",
-                    PricingMode.FixedUnitPrice => "按数量计价",
-                    _ => "随物料规则"
-                };
-                if (item.ExistingSnapshot is not null)
-                {
-                    ws.Cell(r, 12).Value = item.ExistingSnapshot.Quantity;
-                    if (item.ExistingSnapshot.DeliveryWeight.HasValue) ws.Cell(r, 13).Value = item.ExistingSnapshot.DeliveryWeight.Value;
-                }
-
-                string combinedReason = string.IsNullOrWhiteSpace(item.RemarkWarning)
-                    ? item.Reason
-                    : string.IsNullOrWhiteSpace(item.Reason) ? item.RemarkWarning : $"{item.Reason}；{item.RemarkWarning}";
-                ws.Cell(r, 14).Value = combinedReason;
                 if (item.Bucket == ImportRowBucket.Invalid)
                 {
                     ws.Range(r, 1, r, headers.Length).Style.Fill.BackgroundColor = XLColor.FromHtml("#FEF2F2");
@@ -75,6 +54,37 @@ public sealed class AuxiliaryExcelService : IImportIssuesExporter, IDeliveryWeig
                 {
                     ws.Range(r, 1, r, headers.Length).Style.Fill.BackgroundColor = XLColor.FromHtml("#FFFBEB");
                 }
+
+                ws.Cell(r, 1).Value = item.SourceRowNo;
+                ws.Cell(r, 2).Value = item.Bucket.ToDisplayText();
+                ws.Cell(r, 3).Value = item.DocNo;
+                ws.Cell(r, 4).Value = item.RefDocNo;
+                ws.Cell(r, 5).Value = item.SupplierResolvedName;
+                ws.Cell(r, 6).Value = item.MaterialName;
+                ws.Cell(r, 7).Value = item.Spec;
+                ws.Cell(r, 8).Value = item.Quantity;
+                ExcelNumericColumnPalette.ApplyDataCell(ws.Cell(r, 8), ExcelNumericMetric.Quantity);
+                if (item.DeliveryWeight.HasValue) ws.Cell(r, 9).Value = item.DeliveryWeight.Value;
+                ExcelNumericColumnPalette.ApplyDataCell(ws.Cell(r, 9), ExcelNumericMetric.Weight);
+                ws.Cell(r, 10).Value = item.Remark ?? string.Empty;
+                ws.Cell(r, 11).Value = item.InferredPricingMode switch
+                {
+                    PricingMode.WeightCappedKg => "按公斤计价",
+                    PricingMode.FixedUnitPrice => "按数量计价",
+                    _ => "随物料规则"
+                };
+                if (item.ExistingSnapshot is not null)
+                {
+                    ws.Cell(r, 12).Value = item.ExistingSnapshot.Quantity;
+                    if (item.ExistingSnapshot.DeliveryWeight.HasValue) ws.Cell(r, 13).Value = item.ExistingSnapshot.DeliveryWeight.Value;
+                }
+                ExcelNumericColumnPalette.ApplyDataCell(ws.Cell(r, 12), ExcelNumericMetric.Quantity);
+                ExcelNumericColumnPalette.ApplyDataCell(ws.Cell(r, 13), ExcelNumericMetric.Weight);
+
+                string combinedReason = string.IsNullOrWhiteSpace(item.RemarkWarning)
+                    ? item.Reason
+                    : string.IsNullOrWhiteSpace(item.Reason) ? item.RemarkWarning : $"{item.Reason}；{item.RemarkWarning}";
+                ws.Cell(r, 14).Value = combinedReason;
 
                 r++;
             }
@@ -106,6 +116,10 @@ public sealed class AuxiliaryExcelService : IImportIssuesExporter, IDeliveryWeig
                 ws1.Cell(1, c + 1).Style.Fill.BackgroundColor = XLColor.FromHtml("#E2E8F0");
             }
 
+            ExcelNumericColumnPalette.ApplyHeader(ws1.Cell(1, 5), ExcelNumericMetric.Weight);
+            ExcelNumericColumnPalette.ApplyHeader(ws1.Cell(1, 6), ExcelNumericMetric.BasePrice);
+            ExcelNumericColumnPalette.ApplyHeader(ws1.Cell(1, 7), ExcelNumericMetric.TaxRate);
+
             int r1 = 2;
             foreach (ParsedMaterialPriceRow row in preview.Rows.Where(x =>
                          !string.IsNullOrWhiteSpace(x.ValidationError) || !string.IsNullOrWhiteSpace(x.AdvisoryWarning) || x.IsVoided || !x.UnitPrice.HasValue))
@@ -116,8 +130,11 @@ public sealed class AuxiliaryExcelService : IImportIssuesExporter, IDeliveryWeig
                 ws1.Cell(r1, 3).Value = row.MaterialName;
                 ws1.Cell(r1, 4).Value = row.RawSpecText;
                 ws1.Cell(r1, 5).Value = row.DrawingWeight;
+                ExcelNumericColumnPalette.ApplyDataCell(ws1.Cell(r1, 5), ExcelNumericMetric.Weight);
                 if (row.UnitPrice.HasValue) ws1.Cell(r1, 6).Value = row.UnitPrice.Value;
+                ExcelNumericColumnPalette.ApplyDataCell(ws1.Cell(r1, 6), ExcelNumericMetric.BasePrice);
                 if (row.TaxRate.HasValue) ws1.Cell(r1, 7).Value = row.TaxRate.Value;
+                ExcelNumericColumnPalette.ApplyDataCell(ws1.Cell(r1, 7), ExcelNumericMetric.TaxRate);
                 if (row.EffectiveFrom.HasValue) ExcelCellHelper.SetDateCell(ws1.Cell(r1, 8), row.EffectiveFrom.Value);
                 if (row.EffectiveTo.HasValue) ExcelCellHelper.SetDateCell(ws1.Cell(r1, 9), row.EffectiveTo.Value);
                 ws1.Cell(r1, 10).Value = row.IsVoided ? "是" : "否";

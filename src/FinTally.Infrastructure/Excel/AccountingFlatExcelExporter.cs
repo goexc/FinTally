@@ -152,6 +152,17 @@ public sealed class AccountingFlatExcelExporter : IAccountingFlatExporter
             cell.Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
         }
 
+        ExcelNumericColumnPalette.ApplyHeader(ws.Cell(1, 9), ExcelNumericMetric.Quantity);
+        ExcelNumericColumnPalette.ApplyHeader(ws.Cell(1, 12), ExcelNumericMetric.Weight);
+        ExcelNumericColumnPalette.ApplyHeader(ws.Cell(1, 13), ExcelNumericMetric.Weight);
+        ExcelNumericColumnPalette.ApplyHeader(ws.Cell(1, 14), ExcelNumericMetric.WeightDeviation);
+        ExcelNumericColumnPalette.ApplyHeader(ws.Cell(1, 16), ExcelNumericMetric.BasePrice);
+        ExcelNumericColumnPalette.ApplyHeader(ws.Cell(1, 17), ExcelNumericMetric.UnitPrice);
+        ExcelNumericColumnPalette.ApplyHeader(ws.Cell(1, 18), ExcelNumericMetric.TaxRate);
+        ExcelNumericColumnPalette.ApplyHeader(ws.Cell(1, 19), ExcelNumericMetric.NetAmount);
+        ExcelNumericColumnPalette.ApplyHeader(ws.Cell(1, 20), ExcelNumericMetric.TaxAmount);
+        ExcelNumericColumnPalette.ApplyHeader(ws.Cell(1, 21), ExcelNumericMetric.GrossAmount);
+
         int row = 2;
         foreach (PurchaseDetailView item in details)
         {
@@ -166,42 +177,56 @@ public sealed class AccountingFlatExcelExporter : IAccountingFlatExporter
             SetText(ws.Cell(row, 7), item.Spec);
             SetText(ws.Cell(row, 8), item.Unit);
             SetNum(ws.Cell(row, 9), item.Quantity, "0.######");
+            ExcelNumericColumnPalette.ApplyDataCell(ws.Cell(row, 9), ExcelNumericMetric.Quantity);
             SetText(ws.Cell(row, 10), item.RefDocNo);
             SetText(ws.Cell(row, 11), item.RefYearMonth ?? string.Empty);
 
             if (item.DeliveryWeight.HasValue) SetNum(ws.Cell(row, 12), item.DeliveryWeight.Value, "0.######");
+            ExcelNumericColumnPalette.ApplyDataCell(ws.Cell(row, 12), ExcelNumericMetric.Weight);
             if (item.AppliedDrawingWeight.HasValue) SetNum(ws.Cell(row, 13), item.AppliedDrawingWeight.Value, "0.######");
+            ExcelNumericColumnPalette.ApplyDataCell(ws.Cell(row, 13), ExcelNumericMetric.Weight);
             if (item.UnitWeightDeviation.HasValue) SetNum(ws.Cell(row, 14), item.UnitWeightDeviation.Value, "0.######");
+            ExcelNumericColumnPalette.ApplyDataCell(ws.Cell(row, 14), ExcelNumericMetric.WeightDeviation);
 
             ws.Cell(row, 15).Value = item.IsOverweightCapped ? "是" : "否";
             ws.Cell(row, 15).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
 
             if (item.AppliedUnitPrice.HasValue) SetNum(ws.Cell(row, 16), item.AppliedUnitPrice.Value, "0.######");
+            ExcelNumericColumnPalette.ApplyDataCell(ws.Cell(row, 16), ExcelNumericMetric.BasePrice);
             if (!string.IsNullOrEmpty(item.ComputedUnitPriceExact)
                 && decimal.TryParse(item.ComputedUnitPriceExact, System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out decimal exactUp))
             {
                 SetNum(ws.Cell(row, 17), exactUp, "0.########");
             }
+            ExcelNumericColumnPalette.ApplyDataCell(ws.Cell(row, 17), ExcelNumericMetric.UnitPrice);
 
             if (item.AppliedTaxRate.HasValue) SetNum(ws.Cell(row, 18), item.AppliedTaxRate.Value, "0.00%");
+            ExcelNumericColumnPalette.ApplyDataCell(ws.Cell(row, 18), ExcelNumericMetric.TaxRate);
             if (item.NetAmount.HasValue) SetNum(ws.Cell(row, 19), item.NetAmount.Value, "#,##0.0000");
+            ExcelNumericColumnPalette.ApplyDataCell(ws.Cell(row, 19), ExcelNumericMetric.NetAmount);
             if (item.TaxAmount.HasValue) SetNum(ws.Cell(row, 20), item.TaxAmount.Value, "#,##0.0000");
+            ExcelNumericColumnPalette.ApplyDataCell(ws.Cell(row, 20), ExcelNumericMetric.TaxAmount);
             if (item.GrossAmount.HasValue) SetNum(ws.Cell(row, 21), item.GrossAmount.Value, "#,##0.0000");
+            ExcelNumericColumnPalette.ApplyDataCell(ws.Cell(row, 21), ExcelNumericMetric.GrossAmount);
 
             SetText(ws.Cell(row, 22), item.CalcStatusDisplay);
             row++;
         }
 
+        IXLRange totalRowRange = ws.Range(row, 1, row, headers.Length);
+        totalRowRange.Style.Font.Bold = true;
+        totalRowRange.Style.Fill.BackgroundColor = XLColor.FromHtml("#F8FAFC");
+
         ws.Cell(row, 1).Value = "合计";
         ws.Cell(row, 1).Style.Font.Bold = true;
         SetNum(ws.Cell(row, 9), totals.TotalQuantity, "0.######");
+        ExcelNumericColumnPalette.ApplyTotalCell(ws.Cell(row, 9), ExcelNumericMetric.Quantity);
         SetNum(ws.Cell(row, 19), totals.TotalNetAmount, "#,##0.0000");
+        ExcelNumericColumnPalette.ApplyTotalCell(ws.Cell(row, 19), ExcelNumericMetric.NetAmount);
         SetNum(ws.Cell(row, 20), totals.TotalTaxAmount, "#,##0.0000");
+        ExcelNumericColumnPalette.ApplyTotalCell(ws.Cell(row, 20), ExcelNumericMetric.TaxAmount);
         SetNum(ws.Cell(row, 21), totals.TotalGrossAmount, "#,##0.0000");
-
-        IXLRange totalRowRange = ws.Range(row, 1, row, headers.Length);
-        totalRowRange.Style.Font.Bold = true;
-        totalRowRange.Style.Fill.BackgroundColor = XLColor.FromHtml("#EFF6FF");
+        ExcelNumericColumnPalette.ApplyTotalCell(ws.Cell(row, 21), ExcelNumericMetric.GrossAmount);
 
         IXLRange fullRange = ws.Range(1, 1, row, headers.Length);
         fullRange.Style.Border.OutsideBorder = XLBorderStyleValues.Thin;
