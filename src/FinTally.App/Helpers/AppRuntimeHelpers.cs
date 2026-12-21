@@ -1,10 +1,14 @@
 using System.Windows;
+using CommunityToolkit.Mvvm.Messaging.Messages;
 using Serilog;
 
 namespace FinTally.App.Helpers;
 
-/// <summary>数据库从备份恢复后广播，通知所有单例 ViewModel 立即丢弃旧库状态并刷新（P1-4）。</summary>
-public sealed record DatabaseRestoredMessage(string BackupFileName);
+/// <summary>数据库从备份恢复或全量清空后广播，通知所有单例 ViewModel 立即丢弃旧库状态并刷新（P1-4）。</summary>
+public sealed record DatabaseRestoredMessage(string BackupFileName, bool IsFullDataCleared = false);
+
+/// <summary>询问主窗口当前是否存在任何模块正在执行后台任务，防止高危维护操作与导入/核算并发冲突。</summary>
+public sealed class QueryAnyOperationBusyMessage : RequestMessage<bool>;
 
 /// <summary>采购导入完成后一键跳转至财务核算中心并选中目标批次（P2-7）。</summary>
 public sealed record NavigateToAccountingBatchMessage(long BatchId);

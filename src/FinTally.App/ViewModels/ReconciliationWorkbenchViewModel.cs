@@ -124,7 +124,7 @@ public sealed partial class ReconciliationWorkbenchViewModel : ObservableObject,
         WeakReferenceMessenger.Default.Register(this);
     }
 
-    // P1-4：数据库恢复后立刻清空旧对账会话引用，防止拿旧 Session/Item ID 串写恢复后的数据库！
+    // P1-4：数据库恢复或全量清空后立刻清空旧对账会话引用，防止拿旧 Session/Item ID 串写数据库！
     public void Receive(DatabaseRestoredMessage message)
     {
         _currentOutcome = null;
@@ -137,9 +137,24 @@ public sealed partial class ReconciliationWorkbenchViewModel : ObservableObject,
         CanConfirmLock = false;
         SelectedHistorySession = null;
         SelectedHistoryItem = null;
-        StatusMessage = $"数据库已从备份 {message.BackupFileName} 恢复，已清空旧对账会话缓存。";
+        SupplierFilePath = string.Empty;
+        EditResolutionNote = string.Empty;
+        UnconfirmReason = string.Empty;
+        CountSummaryText = "0 / 0";
+        MatchedCount = 0;
+        ToleranceMatchedCount = 0;
+        DiscrepancyCount = 0;
+        InternalGrossDisplay = "0.0000";
+        SupplierGrossDisplay = "0.0000";
+        DiffGrossDisplay = "0.0000";
+        StatusMessage = message.IsFullDataCleared
+            ? "系统全部业务数据已清空，已重置对账工作台缓存。"
+            : $"数据库已从备份 {message.BackupFileName} 恢复，已清空旧对账会话缓存。";
 
-        TaskSafeRunner.FireAndForget(LoadAllAsync(), "恢复后重载对账工作台", err => StatusMessage = err);
+        TaskSafeRunner.FireAndForget(
+            LoadAllAsync(),
+            message.IsFullDataCleared ? "清空后重载对账工作台" : "恢复后重载对账工作台",
+            err => StatusMessage = err);
     }
 
     partial void OnOnlyShowDiscrepanciesChanged(bool value) => ApplyLineFilter();

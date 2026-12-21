@@ -824,7 +824,10 @@ public sealed partial class SettingsBackupViewModel
 public sealed record NavItem(string Key, string Title, string Subtitle, object ViewModel);
 
 public sealed partial class MainWindowViewModel
-    : ObservableObject, IRecipient<NavigateToAccountingBatchMessage>, IRecipient<NavigateToModuleMessage>
+    : ObservableObject,
+      IRecipient<NavigateToAccountingBatchMessage>,
+      IRecipient<NavigateToModuleMessage>,
+      IRecipient<QueryAnyOperationBusyMessage>
 {
     private readonly DashboardViewModel _dashboardVm;
     private readonly PurchaseManagementViewModel _purchaseVm;
@@ -832,6 +835,7 @@ public sealed partial class MainWindowViewModel
     private readonly AccountingCenterViewModel _accountingVm;
     private readonly ReconciliationWorkbenchViewModel _reconcileVm;
     private readonly SettingsBackupViewModel _settingsVm;
+    private readonly SystemManagementViewModel _systemVm;
 
     public ObservableCollection<NavItem> NavigationItems { get; } = [];
 
@@ -848,7 +852,8 @@ public sealed partial class MainWindowViewModel
         || _materialVm.IsBusy
         || _accountingVm.IsBusy
         || _reconcileVm.IsBusy
-        || _settingsVm.IsBusy;
+        || _settingsVm.IsBusy
+        || _systemVm.IsBusy;
 
     public void NavigateToModule(string moduleKey)
     {
@@ -869,7 +874,8 @@ public sealed partial class MainWindowViewModel
         MaterialManagementViewModel materialVm,
         AccountingCenterViewModel accountingVm,
         ReconciliationWorkbenchViewModel reconcileVm,
-        SettingsBackupViewModel settingsVm)
+        SettingsBackupViewModel settingsVm,
+        SystemManagementViewModel systemVm)
     {
         _dashboardVm = dashboardVm;
         _purchaseVm = purchaseVm;
@@ -877,6 +883,7 @@ public sealed partial class MainWindowViewModel
         _accountingVm = accountingVm;
         _reconcileVm = reconcileVm;
         _settingsVm = settingsVm;
+        _systemVm = systemVm;
 
         NavigationItems.Add(new NavItem("dashboard", "概览看板", "账套统计与备份状态", _dashboardVm));
         NavigationItems.Add(new NavItem("purchase", "采购开单", "导入防重与格式A导出", _purchaseVm));
@@ -884,12 +891,19 @@ public sealed partial class MainWindowViewModel
         NavigationItems.Add(new NavItem("accounting", "财务核算", "公斤封顶与4位价税反算", _accountingVm));
         NavigationItems.Add(new NavItem("reconcile", "供应商对账", "格式A双视图差异核销", _reconcileVm));
         NavigationItems.Add(new NavItem("settings", "设置与备份", "参数配置、热备份与日志", _settingsVm));
+        NavigationItems.Add(new NavItem("system", "系统管理", "数据维护与高危管理", _systemVm));
 
         SelectedNavItem = NavigationItems[0];
         CurrentViewModel = NavigationItems[0].ViewModel;
 
         WeakReferenceMessenger.Default.Register<NavigateToAccountingBatchMessage>(this);
         WeakReferenceMessenger.Default.Register<NavigateToModuleMessage>(this);
+        WeakReferenceMessenger.Default.Register<QueryAnyOperationBusyMessage>(this);
+    }
+
+    public void Receive(QueryAnyOperationBusyMessage message)
+    {
+        message.Reply(IsAnyOperationBusy);
     }
 
     public void Receive(NavigateToModuleMessage message)
@@ -940,6 +954,10 @@ public sealed partial class MainWindowViewModel
         else if (ReferenceEquals(value.ViewModel, _settingsVm))
         {
             TaskSafeRunner.FireAndForget(_settingsVm.RefreshAsync(), "加载系统设置与备份", err => GlobalErrorBanner = err);
+        }
+        else if (ReferenceEquals(value.ViewModel, _systemVm))
+        {
+            TaskSafeRunner.FireAndForget(_systemVm.RefreshAsync(), "加载系统管理", err => GlobalErrorBanner = err);
         }
     }
 

@@ -245,7 +245,12 @@ public sealed partial class MaterialManagementViewModel : ObservableObject, IRec
     {
         CancelActiveQuery();
         SelectedRule = null;
-        TaskSafeRunner.FireAndForget(LoadAllAsync(), "恢复后重载物料与供应商数据", err => StatusMessage = err);
+        SourceSupplierToMerge = null;
+        SelectedAliasToRemove = null;
+        TaskSafeRunner.FireAndForget(
+            LoadAllAsync(),
+            message.IsFullDataCleared ? "清空后重载物料与供应商数据" : "恢复后重载物料与供应商数据",
+            err => StatusMessage = err);
     }
 
     partial void OnSelectedRuleChanged(MaterialPriceRuleView? value)

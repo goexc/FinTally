@@ -1,0 +1,121 @@
+<ui:FluentWindow x:Class="FinTally.App.Views.ClearAllDataConfirmDialog"
+                 xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                 xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                 xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+                 Title="最终确认（第 2 / 2 步）— 清空系统全部数据"
+                 Width="580"
+                 Height="490"
+                 MinWidth="540"
+                 MinHeight="460"
+                 ResizeMode="NoResize"
+                 ShowInTaskbar="False"
+                 WindowStartupLocation="CenterOwner"
+                 ExtendsContentIntoTitleBar="True"
+                 WindowBackdropType="Mica">
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <ui:TitleBar Grid.Row="0"
+                     Title="最终确认（第 2 / 2 步）— 清空系统全部数据"
+                     ShowMinimize="False"
+                     ShowMaximize="False" />
+
+        <ScrollViewer Grid.Row="1"
+                      VerticalScrollBarVisibility="Auto"
+                      Padding="18,10,18,10">
+            <StackPanel>
+                <!-- 红色高危警示横幅 -->
+                <Border Background="#FEF2F2"
+                        BorderBrush="#FCA5A5"
+                        BorderThickness="1"
+                        CornerRadius="8"
+                        Padding="12,10"
+                        Margin="0,0,0,12">
+                    <StackPanel>
+                        <TextBlock Text="⚠ 高危操作最终确认：即将清空系统全部业务数据"
+                                   FontSize="14"
+                                   FontWeight="SemiBold"
+                                   Foreground="#991B1B" />
+                        <TextBlock x:Name="ScopeSummaryText"
+                                   FontSize="12"
+                                   Foreground="#7F1D1D"
+                                   TextWrapping="Wrap"
+                                   Margin="0,6,0,0"
+                                   LineHeight="18" />
+                        <TextBlock Text="• 清空范围包含已核销锁定的财务记录与历史审计日志；&#x0a;• 系统参数设置与历史热备份文件将予以保留，且清空前会自动生成一份安全热备份。"
+                                   FontSize="11.5"
+                                   Foreground="#991B1B"
+                                   TextWrapping="Wrap"
+                                   Margin="0,6,0,0"
+                                   LineHeight="17" />
+                    </StackPanel>
+                </Border>
+
+                <!-- 明确要求输入的责任声明展示 -->
+                <TextBlock Text="请在下方输入框中完整输入以下责任声明（须逐字完全一致）："
+                           FontSize="12.5"
+                           FontWeight="SemiBold"
+                           Foreground="#111827"
+                           Margin="0,0,0,6" />
+
+                <Border Background="#FFF1F2"
+                        BorderBrush="#FDA4AF"
+                        BorderThickness="1"
+                        CornerRadius="6"
+                        Padding="12,10"
+                        Margin="0,0,0,12">
+                    <TextBlock x:Name="RequiredPhraseText"
+                               FontSize="14"
+                               FontWeight="SemiBold"
+                               Foreground="#9F1239"
+                               TextWrapping="Wrap"
+                               HorizontalAlignment="Center" />
+                </Border>
+
+                <!-- 声明输入框 -->
+                <TextBlock Text="请输入确认声明："
+                           FontSize="12"
+                           Foreground="#374151"
+                           Margin="0,0,0,4" />
+
+                <TextBox x:Name="ConfirmationInputBox"
+                         MinHeight="34"
+                         FontSize="13"
+                         Padding="9,5"
+                         TextChanged="ConfirmationInputBox_TextChanged" />
+
+                <!-- 实时匹配校验反馈 -->
+                <TextBlock x:Name="ValidationHintText"
+                           FontSize="12"
+                           Foreground="#6B7280"
+                           TextWrapping="Wrap"
+                           Margin="0,8,0,0" />
+            </StackPanel>
+        </ScrollViewer>
+
+        <!-- 底部操作栏 -->
+        <Border Grid.Row="2"
+                Background="#F9FAFB"
+                BorderBrush="#E5E7EB"
+                BorderThickness="0,1,0,0"
+                Padding="18,10">
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                <ui:Button Content="取消"
+                           IsCancel="True"
+                           Click="Cancel_Click"
+                           MinWidth="88"
+                           Margin="0,0,10,0" />
+                <ui:Button x:Name="ConfirmButton"
+                           Content="确认清空全部数据"
+                           Appearance="Danger"
+                           IsEnabled="False"
+                           Click="Confirm_Click"
+                           MinWidth="144" />
+            </StackPanel>
+        </Border>
+    </Grid>
+</ui:FluentWindow>

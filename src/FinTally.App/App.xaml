@@ -455,6 +455,9 @@
             <DataTemplate DataType="{x:Type vm:SettingsBackupViewModel}">
                 <views:SettingsBackupView />
             </DataTemplate>
+            <DataTemplate DataType="{x:Type vm:SystemManagementViewModel}">
+                <views:SystemManagementView />
+            </DataTemplate>
         </ResourceDictionary>
     </Application.Resources>
 </Application>

@@ -73,6 +73,7 @@ public sealed class WindowsTrayIconService : IDisposable
     private const uint CmdNavAccounting = 1013;
     private const uint CmdNavReconcile = 1014;
     private const uint CmdNavSettings = 1015;
+    private const uint CmdNavSystem = 1016;
     private const uint CmdToggleAutoStart = 1020;
     private const uint CmdExitApplication = 1099;
 
@@ -319,6 +320,7 @@ public sealed class WindowsTrayIconService : IDisposable
             AppendMenuW(hMenu, MfString, (UIntPtr)CmdNavAccounting, "财务核算");
             AppendMenuW(hMenu, MfString, (UIntPtr)CmdNavReconcile, "供应商对账");
             AppendMenuW(hMenu, MfString, (UIntPtr)CmdNavSettings, "设置与备份");
+            AppendMenuW(hMenu, MfString, (UIntPtr)CmdNavSystem, "系统管理");
 
             AppendMenuW(hMenu, MfSeparator, UIntPtr.Zero, null);
             uint autoStartFlags = MfString
@@ -412,6 +414,9 @@ public sealed class WindowsTrayIconService : IDisposable
                     break;
                 case CmdNavSettings:
                     NavigateModuleRequested?.Invoke("settings");
+                    break;
+                case CmdNavSystem:
+                    NavigateModuleRequested?.Invoke("system");
                     break;
                 case CmdToggleAutoStart:
                     ToggleAutoStartRequested?.Invoke();

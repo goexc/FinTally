@@ -149,6 +149,7 @@ public partial class App : System.Windows.Application
             services.AddSingleton<AccountingCenterViewModel>();
             services.AddSingleton<ReconciliationWorkbenchViewModel>();
             services.AddSingleton<SettingsBackupViewModel>();
+            services.AddSingleton<SystemManagementViewModel>();
             services.AddSingleton<MainWindowViewModel>();
             services.AddSingleton<MainWindow>();
 

@@ -263,8 +263,12 @@ public sealed partial class PurchaseManagementViewModel : ObservableObject, IRec
     public void Receive(DatabaseRestoredMessage message)
     {
         CancelActiveQuery();
+        SelectedBatchForRevert = null;
         CurrentPage = 1;
-        TaskSafeRunner.FireAndForget(LoadAllAsync(), "恢复后重载采购数据", err => StatusMessage = err);
+        TaskSafeRunner.FireAndForget(
+            LoadAllAsync(),
+            message.IsFullDataCleared ? "清空后重载采购数据" : "恢复后重载采购数据",
+            err => StatusMessage = err);
     }
 
     [RelayCommand]
