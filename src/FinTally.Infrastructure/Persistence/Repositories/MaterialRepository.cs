@@ -511,6 +511,139 @@ public sealed class MaterialRepository : IMaterialRepository
             r.IsVoided != 0)).ToList();
     }
 
+    public async Task<IReadOnlyList<MaterialPriceRuleView>> QueryPriceRuleViewsByMaterialAsync(
+        long materialId,
+        bool includeVoided = true,
+        CancellationToken ct = default)
+    {
+        await using SqliteConnection conn = await _connectionFactory.OpenConnectionAsync(ct);
+
+        string voidedClause = includeVoided ? string.Empty : "AND r.is_voided = 0";
+        string sql = $"""
+            SELECT r.id AS RuleId,
+                   r.source_seq_no AS SourceSeqNo,
+                   r.issue_date AS IssueDate,
+                   r.supplier_id AS SupplierId,
+                   s.canonical_name AS SupplierName,
+                   r.material_id AS MaterialId,
+                   m.spec_code AS SpecCode,
+                   r.raw_spec_text AS RawSpecText,
+                   m.material_name AS MaterialName,
+                   r.pricing_mode AS PricingMode,
+                   r.drawing_weight_scaled6 AS DrawingWeightScaled6,
+                   r.unit_price_scaled6 AS UnitPriceScaled6,
+                   r.tax_rate_scaled6 AS TaxRateScaled6,
+                   r.effective_from AS EffectiveFrom,
+                   r.effective_to AS EffectiveTo,
+                   r.price_remark AS PriceRemark,
+                   r.supplier_agreed AS SupplierAgreed,
+                   r.agreed_at AS AgreedAt,
+                   r.confirm_remark AS ConfirmRemark,
+                   r.is_voided AS IsVoided
+            FROM material_price_rules r
+            INNER JOIN suppliers s ON s.id = r.supplier_id
+            INNER JOIN materials m ON m.id = r.material_id
+            WHERE r.material_id = @MaterialId {voidedClause}
+            ORDER BY s.canonical_name ASC, r.effective_from ASC, r.effective_to ASC, r.id ASC;
+            """;
+
+        IEnumerable<PriceRuleViewRow> rows = await conn.QueryAsync<PriceRuleViewRow>(
+            new CommandDefinition(sql, new { MaterialId = materialId }, cancellationToken: ct));
+
+        return rows.Select(r => new MaterialPriceRuleView(
+            r.RuleId,
+            r.SourceSeqNo,
+            r.IssueDate,
+            r.SupplierId,
+            r.SupplierName,
+            r.MaterialId,
+            r.SpecCode,
+            r.RawSpecText,
+            r.MaterialName,
+            SqliteEnumMapper.ToPricingMode(r.PricingMode),
+            FinanceMath.FromScaled6(r.DrawingWeightScaled6),
+            FinanceMath.FromScaled6Nullable(r.UnitPriceScaled6),
+            FinanceMath.FromScaled6(r.TaxRateScaled6),
+            SqliteEnumMapper.FromDbDate(r.EffectiveFrom),
+            SqliteEnumMapper.FromDbDate(r.EffectiveTo),
+            r.PriceRemark,
+            r.SupplierAgreed,
+            r.AgreedAt,
+            r.ConfirmRemark,
+            r.IsVoided != 0)).ToList();
+    }
+
+    public async Task<IReadOnlyList<MaterialCatalogItem>> ListMaterialCatalogAsync(CancellationToken ct = default)
+    {
+        await using SqliteConnection conn = await _connectionFactory.OpenConnectionAsync(ct);
+
+        IEnumerable<MaterialCatalogRow> rows = await conn.QueryAsync<MaterialCatalogRow>(
+            new CommandDefinition(
+                """
+                SELECT m.id AS MaterialId,
+                       m.spec_code AS SpecCode,
+                       m.material_name AS MaterialName,
+                       m.unit AS Unit,
+                       COUNT(CASE WHEN r.is_voided = 0 THEN 1 END) AS ActiveRuleCount,
+                       COUNT(DISTINCT CASE WHEN r.is_voided = 0 THEN r.supplier_id END) AS SupplierCount
+                FROM materials m
+                LEFT JOIN material_price_rules r ON r.material_id = m.id
+                GROUP BY m.id, m.spec_code, m.material_name, m.unit
+                ORDER BY m.spec_code ASC, m.material_name ASC;
+                """,
+                cancellationToken: ct));
+
+        return rows.Select(r => new MaterialCatalogItem(
+            r.MaterialId,
+            r.SpecCode,
+            r.MaterialName,
+            r.Unit,
+            r.ActiveRuleCount,
+            r.SupplierCount)).ToList();
+    }
+
+    public async Task<MaterialCatalogItem?> GetMaterialCatalogItemAsync(long materialId, CancellationToken ct = default)
+    {
+        await using SqliteConnection conn = await _connectionFactory.OpenConnectionAsync(ct);
+
+        MaterialCatalogRow? row = await conn.QuerySingleOrDefaultAsync<MaterialCatalogRow>(
+            new CommandDefinition(
+                """
+                SELECT m.id AS MaterialId,
+                       m.spec_code AS SpecCode,
+                       m.material_name AS MaterialName,
+                       m.unit AS Unit,
+                       COUNT(CASE WHEN r.is_voided = 0 THEN 1 END) AS ActiveRuleCount,
+                       COUNT(DISTINCT CASE WHEN r.is_voided = 0 THEN r.supplier_id END) AS SupplierCount
+                FROM materials m
+                LEFT JOIN material_price_rules r ON r.material_id = m.id
+                WHERE m.id = @MaterialId
+                GROUP BY m.id, m.spec_code, m.material_name, m.unit;
+                """,
+                new { MaterialId = materialId },
+                cancellationToken: ct));
+
+        return row is null
+            ? null
+            : new MaterialCatalogItem(
+                row.MaterialId,
+                row.SpecCode,
+                row.MaterialName,
+                row.Unit,
+                row.ActiveRuleCount,
+                row.SupplierCount);
+    }
+
+    private sealed class MaterialCatalogRow
+    {
+        public long MaterialId { get; set; }
+        public string SpecCode { get; set; } = string.Empty;
+        public string MaterialName { get; set; } = string.Empty;
+        public string Unit { get; set; } = "件";
+        public int ActiveRuleCount { get; set; }
+        public int SupplierCount { get; set; }
+    }
+
     private sealed class PriceRuleViewRow
     {
         public long RuleId { get; set; }

@@ -10,6 +10,7 @@ public static class DependencyInjection
         services.AddSingleton<SystemOverviewService>();
         services.AddSingleton<SupplierManagementService>();
         services.AddSingleton<MaterialImportService>();
+        services.AddSingleton<MaterialPriceTrendService>();
         services.AddSingleton<PurchaseImportService>();
         services.AddSingleton<PurchaseQueryExportService>();
         services.AddSingleton<AccountingService>();

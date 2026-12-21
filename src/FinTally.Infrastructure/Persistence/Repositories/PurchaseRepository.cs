@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using Dapper;
 using FinTally.Application.Abstractions;
@@ -1258,6 +1259,50 @@ public sealed class PurchaseRepository : IPurchaseRepository
             LatestBackup: latestBackup);
     }
 
+    public async Task<IReadOnlyList<MaterialSettlementHistoryItem>> QuerySettlementHistoryByMaterialAsync(
+        long materialId,
+        CancellationToken ct = default)
+    {
+        await using SqliteConnection conn = await _connectionFactory.OpenConnectionAsync(ct);
+
+        IEnumerable<MaterialSettlementRow> rows = await conn.QueryAsync<MaterialSettlementRow>(
+            new CommandDefinition(
+                """
+                SELECT pc.purchase_item_id AS PurchaseItemId,
+                       pv.supplier_id AS SupplierId,
+                       s.canonical_name AS SupplierName,
+                       pv.doc_no AS DocNo,
+                       pv.doc_date AS DocDate,
+                       pi.ref_doc_no AS RefDocNo,
+                       pi.ref_year_month AS RefYearMonth,
+                       pc.price_rule_id AS PriceRuleId,
+                       pc.price_match_source AS PriceMatchSource,
+                       pc.applied_pricing_mode AS AppliedPricingMode,
+                       pi.quantity_scaled6 AS QuantityScaled6,
+                       pi.delivery_weight_scaled6 AS DeliveryWeightScaled6,
+                       pc.applied_drawing_weight_scaled6 AS AppliedDrawingWeightScaled6,
+                       pc.billable_unit_weight_scaled6 AS BillableUnitWeightScaled6,
+                       pc.unit_weight_deviation_scaled6 AS UnitWeightDeviationScaled6,
+                       pc.is_overweight_capped AS IsOverweightCapped,
+                       pc.applied_unit_price_scaled6 AS AppliedUnitPriceScaled6,
+                       pc.computed_unit_price_exact AS ComputedUnitPriceExact,
+                       pc.applied_tax_rate_scaled6 AS AppliedTaxRateScaled6,
+                       pc.gross_amount_scaled4 AS GrossAmountScaled4,
+                       pi.is_locked AS IsLocked
+                FROM purchase_calculations pc
+                INNER JOIN material_price_rules r ON r.id = pc.price_rule_id
+                INNER JOIN purchase_items pi ON pi.id = pc.purchase_item_id
+                INNER JOIN purchase_vouchers pv ON pv.id = pi.voucher_id
+                INNER JOIN suppliers s ON s.id = pv.supplier_id
+                WHERE r.material_id = @MaterialId
+                ORDER BY pv.doc_date ASC, pv.doc_no ASC, pi.line_order ASC;
+                """,
+                new { MaterialId = materialId },
+                cancellationToken: ct));
+
+        return rows.Select(r => r.ToDto()).ToList();
+    }
+
     private static (string WhereClause, DynamicParameters Parameters) BuildWhereClause(PurchaseQueryFilter filter)
     {
         var conditions = new List<string>();
@@ -1445,5 +1490,72 @@ public sealed class PurchaseRepository : IPurchaseRepository
         public long TotalTaxScaled4 { get; set; }
         public string? LatestBatchNo { get; set; }
         public string? LatestBatchTime { get; set; }
+    }
+
+    private sealed class MaterialSettlementRow
+    {
+        public long PurchaseItemId { get; set; }
+        public long SupplierId { get; set; }
+        public string SupplierName { get; set; } = string.Empty;
+        public string DocNo { get; set; } = string.Empty;
+        public string DocDate { get; set; } = string.Empty;
+        public string RefDocNo { get; set; } = string.Empty;
+        public string? RefYearMonth { get; set; }
+        public long PriceRuleId { get; set; }
+        public string PriceMatchSource { get; set; } = "REF_DOC_MONTH";
+        public string AppliedPricingMode { get; set; } = "WEIGHT_CAPPED_KG";
+        public long QuantityScaled6 { get; set; }
+        public long? DeliveryWeightScaled6 { get; set; }
+        public long AppliedDrawingWeightScaled6 { get; set; }
+        public long BillableUnitWeightScaled6 { get; set; }
+        public long? UnitWeightDeviationScaled6 { get; set; }
+        public int IsOverweightCapped { get; set; }
+        public long AppliedUnitPriceScaled6 { get; set; }
+        public string ComputedUnitPriceExact { get; set; } = string.Empty;
+        public long AppliedTaxRateScaled6 { get; set; }
+        public long GrossAmountScaled4 { get; set; }
+        public int IsLocked { get; set; }
+
+        public MaterialSettlementHistoryItem ToDto()
+        {
+            PricingMode mode = SqliteEnumMapper.ToPricingMode(AppliedPricingMode);
+            decimal billableWeight = FinanceMath.FromScaled6(BillableUnitWeightScaled6);
+            decimal appliedUnitPrice = FinanceMath.FromScaled6(AppliedUnitPriceScaled6);
+            decimal computedUnitPrice = decimal.TryParse(
+                ComputedUnitPriceExact,
+                NumberStyles.Number,
+                CultureInfo.InvariantCulture,
+                out decimal parsed)
+                ? parsed
+                : (mode == PricingMode.WeightCappedKg ? billableWeight * appliedUnitPrice : appliedUnitPrice);
+
+            string exactText = string.IsNullOrWhiteSpace(ComputedUnitPriceExact)
+                ? FinanceMath.FormatExact(computedUnitPrice)
+                : ComputedUnitPriceExact;
+
+            return new MaterialSettlementHistoryItem(
+                PurchaseItemId: PurchaseItemId,
+                SupplierId: SupplierId,
+                SupplierName: SupplierName,
+                DocNo: DocNo,
+                DocDate: SqliteEnumMapper.FromDbDate(DocDate),
+                RefDocNo: RefDocNo,
+                RefYearMonth: RefYearMonth,
+                PriceRuleId: PriceRuleId,
+                PriceMatchSource: SqliteEnumMapper.ToPriceMatchSource(PriceMatchSource),
+                AppliedPricingMode: mode,
+                Quantity: FinanceMath.FromScaled6(QuantityScaled6),
+                DeliveryWeight: FinanceMath.FromScaled6Nullable(DeliveryWeightScaled6),
+                AppliedDrawingWeight: FinanceMath.FromScaled6(AppliedDrawingWeightScaled6),
+                BillableUnitWeight: billableWeight,
+                UnitWeightDeviation: FinanceMath.FromScaled6Nullable(UnitWeightDeviationScaled6),
+                IsOverweightCapped: IsOverweightCapped != 0,
+                AppliedUnitPrice: appliedUnitPrice,
+                ComputedUnitPrice: computedUnitPrice,
+                ComputedUnitPriceExact: exactText,
+                AppliedTaxRate: FinanceMath.FromScaled6(AppliedTaxRateScaled6),
+                GrossAmount: FinanceMath.FromScaled4(GrossAmountScaled4),
+                IsLocked: IsLocked != 0);
+        }
     }
 }

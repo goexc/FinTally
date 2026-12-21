@@ -91,3 +91,27 @@ public enum ReconciliationSessionStatus
     Draft,
     Confirmed
 }
+
+public enum PriceTrendMetric
+{
+    /// <summary>单件基准含税价（元/件）：按件取原单价，按重取 图纸重量 × 含税公斤价。</summary>
+    UnitGrossPrice,
+
+    /// <summary>单件基准未税价（元/件）：单件基准含税价 / (1 + 税率)。</summary>
+    UnitNetPrice,
+
+    /// <summary>原始公斤含税价（元/kg）：仅展示按重量计价规则的含税公斤价。</summary>
+    RawKgGrossPrice
+}
+
+public enum SettlementDeviationKind
+{
+    /// <summary>按基准单价或按件固定单价结算，与封顶基准一致。</summary>
+    ExactBaseline,
+
+    /// <summary>送货重量超过图纸重量，已按图纸重量封顶计价。</summary>
+    OverweightCapped,
+
+    /// <summary>送货重量低于图纸重量，实际结算单件价低于封顶基准价。</summary>
+    UnderweightDiscount
+}

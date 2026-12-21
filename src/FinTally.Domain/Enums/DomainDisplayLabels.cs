@@ -100,6 +100,30 @@ public static class DomainDisplayLabels
         _ => "未知状态"
     };
 
+    public static string ToDisplayText(this PriceTrendMetric metric) => metric switch
+    {
+        PriceTrendMetric.UnitGrossPrice => "单件基准含税价 (元/件)",
+        PriceTrendMetric.UnitNetPrice => "单件基准未税价 (元/件)",
+        PriceTrendMetric.RawKgGrossPrice => "原始公斤含税价 (元/kg)",
+        _ => "未知口径"
+    };
+
+    public static string ToUnitLabel(this PriceTrendMetric metric) => metric switch
+    {
+        PriceTrendMetric.UnitGrossPrice => "元/件（含税）",
+        PriceTrendMetric.UnitNetPrice => "元/件（未税）",
+        PriceTrendMetric.RawKgGrossPrice => "元/kg（含税）",
+        _ => "元"
+    };
+
+    public static string ToDisplayText(this SettlementDeviationKind kind) => kind switch
+    {
+        SettlementDeviationKind.ExactBaseline => "按基准价结算",
+        SettlementDeviationKind.OverweightCapped => "超重按图重封顶",
+        SettlementDeviationKind.UnderweightDiscount => "送货偏轻低于封顶价",
+        _ => "未知"
+    };
+
     public static string FormatAuditActionType(string? actionType) => (actionType?.Trim().ToUpperInvariant()) switch
     {
         "IMPORT_PURCHASE" => "采购开单导入",

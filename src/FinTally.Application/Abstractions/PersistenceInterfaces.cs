@@ -66,6 +66,12 @@ public interface IMaterialRepository
         string? keyword = null,
         bool includeVoided = false,
         CancellationToken ct = default);
+    Task<IReadOnlyList<MaterialPriceRuleView>> QueryPriceRuleViewsByMaterialAsync(
+        long materialId,
+        bool includeVoided = true,
+        CancellationToken ct = default);
+    Task<IReadOnlyList<MaterialCatalogItem>> ListMaterialCatalogAsync(CancellationToken ct = default);
+    Task<MaterialCatalogItem?> GetMaterialCatalogItemAsync(long materialId, CancellationToken ct = default);
 }
 
 public interface IImportBatchRepository
@@ -137,6 +143,10 @@ public interface IPurchaseRepository
         DateOnly dateFrom,
         DateOnly dateTo,
         bool filterByRefYearMonth = false,
+        CancellationToken ct = default);
+
+    Task<IReadOnlyList<MaterialSettlementHistoryItem>> QuerySettlementHistoryByMaterialAsync(
+        long materialId,
         CancellationToken ct = default);
 }
 
