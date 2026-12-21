@@ -132,9 +132,9 @@
                     <DataGridTextColumn Header="货品名称" Binding="{Binding MaterialName}" Width="125" />
                     <DataGridTextColumn Header="规格型号" Binding="{Binding RawSpecText}" Width="160" />
                     <DataGridTextColumn Header="计价方式" Binding="{Binding PricingModeDisplay}" Width="105" />
-                    <DataGridTextColumn Header="图重(kg)" Binding="{Binding DrawingWeight}" Width="76" HeaderStyle="{StaticResource NumericDataGridColumnHeaderStyle}" ElementStyle="{StaticResource NumericDataGridTextStyle}" />
-                    <DataGridTextColumn Header="批准单价" Binding="{Binding UnitPrice}" Width="80" HeaderStyle="{StaticResource NumericDataGridColumnHeaderStyle}" ElementStyle="{StaticResource NumericDataGridTextStyle}" />
-                    <DataGridTextColumn Header="税率" Binding="{Binding TaxRate, StringFormat=P0}" Width="55" HeaderStyle="{StaticResource NumericDataGridColumnHeaderStyle}" ElementStyle="{StaticResource NumericDataGridTextStyle}" />
+                    <DataGridTextColumn Header="图重(kg)" Binding="{Binding DrawingWeight}" Width="76" HeaderStyle="{StaticResource MetricWeightHeaderStyle}" CellStyle="{StaticResource MetricWeightCellStyle}" ElementStyle="{StaticResource MetricWeightTextStyle}" />
+                    <DataGridTextColumn Header="批准单价" Binding="{Binding UnitPrice}" Width="80" HeaderStyle="{StaticResource MetricBasePriceHeaderStyle}" CellStyle="{StaticResource MetricBasePriceCellStyle}" ElementStyle="{StaticResource MetricBasePriceTextStyle}" />
+                    <DataGridTextColumn Header="税率" Binding="{Binding TaxRate, StringFormat=P0}" Width="55" HeaderStyle="{StaticResource MetricTaxRateHeaderStyle}" CellStyle="{StaticResource MetricTaxRateCellStyle}" ElementStyle="{StaticResource MetricTaxRateTextStyle}" />
                     <DataGridTextColumn Header="起始日期" Binding="{Binding EffectiveFrom, StringFormat=yyyy-MM-dd}" Width="90" />
                     <DataGridTextColumn Header="终止日期" Binding="{Binding EffectiveTo, StringFormat=yyyy-MM-dd}" Width="90" />
                     <DataGridCheckBoxColumn Header="作废" Binding="{Binding IsVoided}" Width="45" />

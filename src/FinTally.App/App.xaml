@@ -237,6 +237,183 @@
                 <Setter Property="Padding" Value="8,4,12,4" />
             </Style>
 
+            <!-- 数值列分指标浅色底纹基类（修正 WPF-UI DefaultDataGridCellStyle 模板硬编码透明背景的问题，并在行选中/悬停时自动透出整行高亮） -->
+            <Style x:Key="TintedNumericDataGridCellBaseStyle"
+                   TargetType="DataGridCell"
+                   BasedOn="{StaticResource DefaultDataGridCellStyle}">
+                <Setter Property="MinHeight" Value="26" />
+                <Setter Property="Padding" Value="6,0,6,0" />
+                <Setter Property="BorderBrush" Value="#14000000" />
+                <Setter Property="BorderThickness" Value="0,0,1,0" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="DataGridCell">
+                            <Border x:Name="CellBorder"
+                                    Background="{TemplateBinding Background}"
+                                    BorderBrush="{TemplateBinding BorderBrush}"
+                                    BorderThickness="{TemplateBinding BorderThickness}"
+                                    Padding="{TemplateBinding Padding}"
+                                    HorizontalAlignment="{TemplateBinding HorizontalAlignment}"
+                                    VerticalAlignment="{TemplateBinding VerticalAlignment}"
+                                    SnapsToDevicePixels="True">
+                                <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                                  VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
+                                                  SnapsToDevicePixels="{TemplateBinding SnapsToDevicePixels}" />
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsSelected" Value="True">
+                                    <Setter TargetName="CellBorder" Property="Background" Value="Transparent" />
+                                </Trigger>
+                                <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=DataGridRow}}" Value="True">
+                                    <Setter TargetName="CellBorder" Property="Background" Value="Transparent" />
+                                </DataTrigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+
+            <Style x:Key="TintedNumericHeaderBaseStyle"
+                   TargetType="primitives:DataGridColumnHeader"
+                   BasedOn="{StaticResource NumericDataGridColumnHeaderStyle}">
+                <Setter Property="MinHeight" Value="28" />
+                <Setter Property="Padding" Value="6,4,10,4" />
+                <Setter Property="Margin" Value="1,0,1,4" />
+                <Setter Property="BorderThickness" Value="0,0,0,2" />
+            </Style>
+
+            <!-- 1. 数量 / 笔数类（天空蓝） -->
+            <Style x:Key="MetricQuantityHeaderStyle" TargetType="primitives:DataGridColumnHeader" BasedOn="{StaticResource TintedNumericHeaderBaseStyle}">
+                <Setter Property="Background" Value="#E0F2FE" />
+                <Setter Property="Foreground" Value="#0369A1" />
+                <Setter Property="BorderBrush" Value="#38BDF8" />
+            </Style>
+            <Style x:Key="MetricQuantityCellStyle" TargetType="DataGridCell" BasedOn="{StaticResource TintedNumericDataGridCellBaseStyle}">
+                <Setter Property="Background" Value="#F0F9FF" />
+            </Style>
+            <Style x:Key="MetricQuantityTextStyle" TargetType="TextBlock" BasedOn="{StaticResource NumericDataGridTextStyle}">
+                <Setter Property="Foreground" Value="#0369A1" />
+            </Style>
+
+            <!-- 2. 重量类：送货重量 / 图纸重量（翡翠绿） -->
+            <Style x:Key="MetricWeightHeaderStyle" TargetType="primitives:DataGridColumnHeader" BasedOn="{StaticResource TintedNumericHeaderBaseStyle}">
+                <Setter Property="Background" Value="#D1FAE5" />
+                <Setter Property="Foreground" Value="#047857" />
+                <Setter Property="BorderBrush" Value="#34D399" />
+            </Style>
+            <Style x:Key="MetricWeightCellStyle" TargetType="DataGridCell" BasedOn="{StaticResource TintedNumericDataGridCellBaseStyle}">
+                <Setter Property="Background" Value="#ECFDF5" />
+            </Style>
+            <Style x:Key="MetricWeightTextStyle" TargetType="TextBlock" BasedOn="{StaticResource NumericDataGridTextStyle}">
+                <Setter Property="Foreground" Value="#047857" />
+            </Style>
+
+            <!-- 3. 重量偏差类：送货重量 - 图纸重量（青绿） -->
+            <Style x:Key="MetricWeightDeviationHeaderStyle" TargetType="primitives:DataGridColumnHeader" BasedOn="{StaticResource TintedNumericHeaderBaseStyle}">
+                <Setter Property="Background" Value="#CCFBF1" />
+                <Setter Property="Foreground" Value="#0F766E" />
+                <Setter Property="BorderBrush" Value="#2DD4BF" />
+            </Style>
+            <Style x:Key="MetricWeightDeviationCellStyle" TargetType="DataGridCell" BasedOn="{StaticResource TintedNumericDataGridCellBaseStyle}">
+                <Setter Property="Background" Value="#F0FDFA" />
+            </Style>
+            <Style x:Key="MetricWeightDeviationTextStyle" TargetType="TextBlock" BasedOn="{StaticResource NumericDataGridTextStyle}">
+                <Setter Property="Foreground" Value="#0F766E" />
+            </Style>
+
+            <!-- 4. 公斤价 / 固定价 / 批准单价类（琥珀暖黄） -->
+            <Style x:Key="MetricBasePriceHeaderStyle" TargetType="primitives:DataGridColumnHeader" BasedOn="{StaticResource TintedNumericHeaderBaseStyle}">
+                <Setter Property="Background" Value="#FEF3C7" />
+                <Setter Property="Foreground" Value="#92400E" />
+                <Setter Property="BorderBrush" Value="#F59E0B" />
+            </Style>
+            <Style x:Key="MetricBasePriceCellStyle" TargetType="DataGridCell" BasedOn="{StaticResource TintedNumericDataGridCellBaseStyle}">
+                <Setter Property="Background" Value="#FEFCE8" />
+            </Style>
+            <Style x:Key="MetricBasePriceTextStyle" TargetType="TextBlock" BasedOn="{StaticResource NumericDataGridTextStyle}">
+                <Setter Property="Foreground" Value="#92400E" />
+            </Style>
+
+            <!-- 5. 含税单价类（浅暖橙） -->
+            <Style x:Key="MetricUnitPriceHeaderStyle" TargetType="primitives:DataGridColumnHeader" BasedOn="{StaticResource TintedNumericHeaderBaseStyle}">
+                <Setter Property="Background" Value="#FED7AA" />
+                <Setter Property="Foreground" Value="#C2410C" />
+                <Setter Property="BorderBrush" Value="#F97316" />
+            </Style>
+            <Style x:Key="MetricUnitPriceCellStyle" TargetType="DataGridCell" BasedOn="{StaticResource TintedNumericDataGridCellBaseStyle}">
+                <Setter Property="Background" Value="#FFF3E6" />
+            </Style>
+            <Style x:Key="MetricUnitPriceTextStyle" TargetType="TextBlock" BasedOn="{StaticResource NumericDataGridTextStyle}">
+                <Setter Property="Foreground" Value="#C2410C" />
+            </Style>
+
+            <!-- 6. 税率类（石板中性灰） -->
+            <Style x:Key="MetricTaxRateHeaderStyle" TargetType="primitives:DataGridColumnHeader" BasedOn="{StaticResource TintedNumericHeaderBaseStyle}">
+                <Setter Property="Background" Value="#E2E8F0" />
+                <Setter Property="Foreground" Value="#475569" />
+                <Setter Property="BorderBrush" Value="#94A3B8" />
+            </Style>
+            <Style x:Key="MetricTaxRateCellStyle" TargetType="DataGridCell" BasedOn="{StaticResource TintedNumericDataGridCellBaseStyle}">
+                <Setter Property="Background" Value="#F8FAFC" />
+            </Style>
+            <Style x:Key="MetricTaxRateTextStyle" TargetType="TextBlock" BasedOn="{StaticResource NumericDataGridTextStyle}">
+                <Setter Property="Foreground" Value="#475569" />
+            </Style>
+
+            <!-- 7. 非税金额类（薰衣草淡紫） -->
+            <Style x:Key="MetricNetAmountHeaderStyle" TargetType="primitives:DataGridColumnHeader" BasedOn="{StaticResource TintedNumericHeaderBaseStyle}">
+                <Setter Property="Background" Value="#EDE9FE" />
+                <Setter Property="Foreground" Value="#6D28D9" />
+                <Setter Property="BorderBrush" Value="#8B5CF6" />
+            </Style>
+            <Style x:Key="MetricNetAmountCellStyle" TargetType="DataGridCell" BasedOn="{StaticResource TintedNumericDataGridCellBaseStyle}">
+                <Setter Property="Background" Value="#F5F3FF" />
+            </Style>
+            <Style x:Key="MetricNetAmountTextStyle" TargetType="TextBlock" BasedOn="{StaticResource NumericDataGridTextStyle}">
+                <Setter Property="Foreground" Value="#6D28D9" />
+            </Style>
+
+            <!-- 8. 税额类（清透青碧） -->
+            <Style x:Key="MetricTaxAmountHeaderStyle" TargetType="primitives:DataGridColumnHeader" BasedOn="{StaticResource TintedNumericHeaderBaseStyle}">
+                <Setter Property="Background" Value="#CFFAFE" />
+                <Setter Property="Foreground" Value="#0E7490" />
+                <Setter Property="BorderBrush" Value="#06B6D4" />
+            </Style>
+            <Style x:Key="MetricTaxAmountCellStyle" TargetType="DataGridCell" BasedOn="{StaticResource TintedNumericDataGridCellBaseStyle}">
+                <Setter Property="Background" Value="#ECFEFF" />
+            </Style>
+            <Style x:Key="MetricTaxAmountTextStyle" TargetType="TextBlock" BasedOn="{StaticResource NumericDataGridTextStyle}">
+                <Setter Property="Foreground" Value="#0E7490" />
+            </Style>
+
+            <!-- 9. 价税合计类（重点钴蓝 + 加粗） -->
+            <Style x:Key="MetricGrossAmountHeaderStyle" TargetType="primitives:DataGridColumnHeader" BasedOn="{StaticResource TintedNumericHeaderBaseStyle}">
+                <Setter Property="Background" Value="#DBEAFE" />
+                <Setter Property="Foreground" Value="#1D4ED8" />
+                <Setter Property="BorderBrush" Value="#2563EB" />
+            </Style>
+            <Style x:Key="MetricGrossAmountCellStyle" TargetType="DataGridCell" BasedOn="{StaticResource TintedNumericDataGridCellBaseStyle}">
+                <Setter Property="Background" Value="#EFF6FF" />
+            </Style>
+            <Style x:Key="MetricGrossAmountTextStyle" TargetType="TextBlock" BasedOn="{StaticResource NumericDataGridTextStyle}">
+                <Setter Property="Foreground" Value="#1D4ED8" />
+                <Setter Property="FontWeight" Value="SemiBold" />
+            </Style>
+
+            <!-- 10. 差额 / 差异类（醒目浅玫瑰红 + 加粗） -->
+            <Style x:Key="MetricDiffAmountHeaderStyle" TargetType="primitives:DataGridColumnHeader" BasedOn="{StaticResource TintedNumericHeaderBaseStyle}">
+                <Setter Property="Background" Value="#FFE4E6" />
+                <Setter Property="Foreground" Value="#BE123C" />
+                <Setter Property="BorderBrush" Value="#F43F5E" />
+            </Style>
+            <Style x:Key="MetricDiffAmountCellStyle" TargetType="DataGridCell" BasedOn="{StaticResource TintedNumericDataGridCellBaseStyle}">
+                <Setter Property="Background" Value="#FFF1F2" />
+            </Style>
+            <Style x:Key="MetricDiffAmountTextStyle" TargetType="TextBlock" BasedOn="{StaticResource NumericDataGridTextStyle}">
+                <Setter Property="Foreground" Value="#BE123C" />
+                <Setter Property="FontWeight" Value="SemiBold" />
+            </Style>
+
             <!-- 表格单元格内联/横幅超紧凑专用样式 -->
             <Style x:Key="CompactCellComboBoxStyle" TargetType="ComboBox" BasedOn="{StaticResource {x:Type ComboBox}}">
                 <Setter Property="MinHeight" Value="22" />
