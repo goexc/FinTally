@@ -30,6 +30,10 @@
             </StackPanel>
 
             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" IsEnabled="{Binding IsNotBusy}">
+                <ui:Button Content="价格走势图"
+                           Command="{Binding OpenPriceTrendCommand}"
+                           ToolTip="打开非模态价格走势分析窗（可并排跟随主表切换，或在走势窗锁定对比多物料）"
+                           Margin="0,0,6,0" />
                 <ui:Button Content="下载标准物料表模板" Command="{Binding ExportMaterialTemplateCommand}" Margin="0,0,6,0" />
                 <ui:Button Content="导入物料价格表 (.xlsx)" Appearance="Primary" Command="{Binding ImportMaterialFileCommand}" />
             </StackPanel>
@@ -94,13 +98,19 @@
 
                             <ui:Button Content="保存修改" Appearance="Primary" Command="{Binding SaveRuleEditCommand}" Margin="0,0,4,4" />
                             <ui:Button Content="作废/恢复" Command="{Binding ToggleRuleVoidedCommand}" Margin="0,0,4,4" />
-                            <ui:Button Content="删除" Appearance="Danger" Command="{Binding DeleteSelectedRuleCommand}" Margin="0,0,0,4" />
+                            <ui:Button Content="删除" Appearance="Danger" Command="{Binding DeleteSelectedRuleCommand}" Margin="0,0,6,4" />
+                            <ui:Button Content="查看走势图"
+                                       Command="{Binding OpenPriceTrendCommand}"
+                                       ToolTip="查看当前选中物料的多供应商阶梯价格走势与历史结算散点（也可双击表格行打开）"
+                                       Margin="0,0,0,4" />
                         </WrapPanel>
                     </Border>
 
-                    <DataGrid Grid.Row="2"
+                    <DataGrid x:Name="PriceRulesGrid"
+                              Grid.Row="2"
                               ItemsSource="{Binding PriceRules}"
                               SelectedItem="{Binding SelectedRule}"
+                              MouseDoubleClick="PriceRulesGrid_MouseDoubleClick"
                               AutoGenerateColumns="False"
                               IsReadOnly="True"
                               EnableRowVirtualization="True"
@@ -110,6 +120,11 @@
                               GridLinesVisibility="Horizontal"
                               BorderBrush="#E5E7EB"
                               RowHeight="27">
+                        <DataGrid.ContextMenu>
+                            <ContextMenu>
+                                <MenuItem Header="查看该物料价格走势（并排非模态窗）" Command="{Binding OpenPriceTrendCommand}" />
+                            </ContextMenu>
+                        </DataGrid.ContextMenu>
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="规则ID" Binding="{Binding RuleId}" Width="64" HeaderStyle="{StaticResource NumericDataGridColumnHeaderStyle}" ElementStyle="{StaticResource NumericDataGridTextStyle}" />
                             <DataGridTextColumn Header="供应商" Binding="{Binding SupplierName}" Width="165" />

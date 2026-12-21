@@ -15,6 +15,9 @@ public sealed record NavigateToModuleMessage(string ModuleKey);
 /// <summary>系统托盘菜单修改开机自启动等持久化配置后广播，保持设置页状态实时同步。</summary>
 public sealed record TraySettingsChangedMessage;
 
+/// <summary>物料价格规则发生导入、编辑、作废、删除或供应商合并后广播，驱动已打开的价格走势窗即时同步刷新。</summary>
+public sealed record MaterialPriceRulesChangedMessage(long? MaterialId = null);
+
 /// <summary>
 /// 替代裸 fire-and-forget (`_ = Task`)，统一捕获异步异常并写入 Serilog 与界面提示（P1-10）。
 /// </summary>

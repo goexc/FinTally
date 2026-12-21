@@ -35,6 +35,7 @@ public partial class App : System.Windows.Application
     private ServiceProvider? _serviceProvider;
     private WindowsTrayIconService? _trayIconService;
     private IWindowsAutoStartService? _autoStartService;
+    private IMaterialPriceTrendWindowManager? _trendWindowManager;
     private TrayPersistenceOptions _trayOptions = new();
     private MainWindow? _mainWindow;
     private MainWindowViewModel? _mainWindowViewModel;
@@ -138,6 +139,7 @@ public partial class App : System.Windows.Application
             services.AddFinTallyInfrastructure(dbOptions, storageLocation);
             services.AddSingleton(_trayOptions);
             services.AddSingleton<IWindowsAutoStartService, WindowsAutoStartService>();
+            services.AddSingleton<IMaterialPriceTrendWindowManager, MaterialPriceTrendWindowManager>();
             services.AddSingleton<IApplicationLifecycleService>(
                 new ApplicationLifecycleService(RequestApplicationRestart));
 
@@ -152,6 +154,7 @@ public partial class App : System.Windows.Application
 
             _serviceProvider = services.BuildServiceProvider();
             _autoStartService = _serviceProvider.GetRequiredService<IWindowsAutoStartService>();
+            _trendWindowManager = _serviceProvider.GetRequiredService<IMaterialPriceTrendWindowManager>();
 
             IDatabaseInitializer initializer = _serviceProvider.GetRequiredService<IDatabaseInitializer>();
             await initializer.InitializeAsync();
@@ -416,6 +419,8 @@ public partial class App : System.Windows.Application
 
         _trayIconService?.Dispose();
         _trayIconService = null;
+
+        _trendWindowManager?.CloseAll();
 
         try
         {

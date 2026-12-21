@@ -317,6 +317,7 @@ public sealed partial class AccountingCenterViewModel : ObservableObject, IRecip
 
             StatusMessage = $"已人工裁决适用规则 #{dlg.SelectedRule.RuleId}，价税合计 ¥{FinanceMath.FormatAmount4(calc.GrossAmount)}（人工指定价格版本）。";
             await QueryInternalAsync();
+            WeakReferenceMessenger.Default.Send(new MaterialPriceRulesChangedMessage());
         }
         catch (Exception ex)
         {
@@ -351,6 +352,7 @@ public sealed partial class AccountingCenterViewModel : ObservableObject, IRecip
             string warnText = warnings.Count > 0 ? $"（警告：{string.Join("；", warnings)}）" : string.Empty;
             StatusMessage = $"批量补重完成：解析 {parsed} 行，成功补录 {updated} 行未锁定明细，新核算成功 {calc.CalculatedCount} 行{warnText}。";
             await QueryInternalAsync();
+            WeakReferenceMessenger.Default.Send(new MaterialPriceRulesChangedMessage());
         }
         catch (Exception ex)
         {
@@ -391,6 +393,7 @@ public sealed partial class AccountingCenterViewModel : ObservableObject, IRecip
             {
                 StatusMessage = $"已更新单号 {SelectedItem.DocNo} / {SelectedItem.Spec} 的送货重量为 {FinanceMath.FormatExact(weight)} kg 并完成自动重算。";
                 await QueryInternalAsync();
+                WeakReferenceMessenger.Default.Send(new MaterialPriceRulesChangedMessage());
             }
         }
         finally
@@ -523,6 +526,7 @@ public sealed partial class AccountingCenterViewModel : ObservableObject, IRecip
                 $"核算完成（耗时 {summary.ElapsedMilliseconds}ms）：评估 {summary.TotalEvaluated} 行 · 成功 {summary.CalculatedCount} 行（超重封顶 {summary.OverweightCappedCount}）· 异常 {totalErrors} 行（缺物料 {summary.MissingMaterialCount}/缺单价 {summary.MissingPriceCount}/缺实重 {summary.MissingWeightCount}/无有效区间 {summary.NoValidPriceCount}/月内冲突 {summary.ConflictPriceCount}）· 锁定跳过 {summary.SkippedLockedCount}";
 
             await QueryInternalAsync();
+            WeakReferenceMessenger.Default.Send(new MaterialPriceRulesChangedMessage());
         }
         catch (OperationCanceledException)
         {

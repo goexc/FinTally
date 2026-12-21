@@ -6,6 +6,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using CommunityToolkit.Mvvm.Messaging;
 using FinTally.App.Helpers;
+using FinTally.App.Services;
 using FinTally.App.Views;
 using FinTally.Application.Abstractions;
 using FinTally.Application.Models;
@@ -181,6 +182,7 @@ public sealed partial class MaterialManagementViewModel : ObservableObject, IRec
     private readonly SupplierManagementService _supplierService;
     private readonly PurchaseQueryExportService _exportService;
     private readonly IImportIssuesExporter _issuesExporter;
+    private readonly IMaterialPriceTrendWindowManager _trendWindowManager;
     private CancellationTokenSource? _queryCts;
     private int _suppressAutoQueryDepth;
     private bool _isQueryRunning;
@@ -223,12 +225,14 @@ public sealed partial class MaterialManagementViewModel : ObservableObject, IRec
         MaterialImportService materialImportService,
         SupplierManagementService supplierService,
         PurchaseQueryExportService exportService,
-        IImportIssuesExporter issuesExporter)
+        IImportIssuesExporter issuesExporter,
+        IMaterialPriceTrendWindowManager trendWindowManager)
     {
         _materialImportService = materialImportService;
         _supplierService = supplierService;
         _exportService = exportService;
         _issuesExporter = issuesExporter;
+        _trendWindowManager = trendWindowManager;
 
         PricingModeOptions.Add(new FilterOption<PricingMode>(PricingMode.WeightCappedKg, "公斤封顶计价"));
         PricingModeOptions.Add(new FilterOption<PricingMode>(PricingMode.FixedUnitPrice, "按件固定含税价"));
@@ -265,6 +269,14 @@ public sealed partial class MaterialManagementViewModel : ObservableObject, IRec
         EditEffTo = value.EffectiveTo.ToDateTime(TimeOnly.MinValue);
         EditPriceRemark = value.PriceRemark ?? string.Empty;
 
+        // 静默通知已打开的未锁定价格走势窗跟随切换至当前物料（不抢占主表焦点）
+        _trendWindowManager.NotifyMainTableMaterialSelected(value.MaterialId);
+    }
+
+    [RelayCommand]
+    private void OpenPriceTrend()
+    {
+        _trendWindowManager.OpenOrFocusMaterial(SelectedRule?.MaterialId);
     }
 
     partial void OnSelectedSupplierForAliasChanged(SupplierWithAliases? value)
@@ -399,9 +411,11 @@ public sealed partial class MaterialManagementViewModel : ObservableObject, IRec
                 EffectiveTo: DateOnly.FromDateTime(EditEffTo.Value),
                 PriceRemark: string.IsNullOrWhiteSpace(EditPriceRemark) ? null : EditPriceRemark.Trim());
 
+            long editedMaterialId = SelectedRule.MaterialId;
             await _materialImportService.UpdatePriceRuleAsync(req);
             StatusMessage = $"已更新规则 #{SelectedRule.RuleId}（{SelectedRule.SpecCode}），可前往财务核算中心执行重算。";
             await QueryRulesInternalAsync();
+            WeakReferenceMessenger.Default.Send(new MaterialPriceRulesChangedMessage(editedMaterialId));
         }
         catch (Exception ex)
         {
@@ -423,9 +437,11 @@ public sealed partial class MaterialManagementViewModel : ObservableObject, IRec
         IsBusy = true;
         try
         {
+            long voidedMaterialId = SelectedRule.MaterialId;
             await _materialImportService.SetRuleVoidedAsync(SelectedRule.RuleId, nextState);
             StatusMessage = $"已将规则 #{SelectedRule.RuleId}（{SelectedRule.SpecCode}）{actionName}。";
             await QueryRulesInternalAsync();
+            WeakReferenceMessenger.Default.Send(new MaterialPriceRulesChangedMessage(voidedMaterialId));
         }
         catch (Exception ex)
         {
@@ -451,9 +467,11 @@ public sealed partial class MaterialManagementViewModel : ObservableObject, IRec
         IsBusy = true;
         try
         {
+            long deletedMaterialId = SelectedRule.MaterialId;
             await _materialImportService.DeleteRuleAsync(SelectedRule.RuleId);
             StatusMessage = $"已删除规则 #{SelectedRule.RuleId}。";
             await QueryRulesInternalAsync();
+            WeakReferenceMessenger.Default.Send(new MaterialPriceRulesChangedMessage(deletedMaterialId));
         }
         catch (Exception ex)
         {
@@ -506,6 +524,7 @@ public sealed partial class MaterialManagementViewModel : ObservableObject, IRec
             StatusMessage = $"物料表导入成功（批次 {result.BatchNo}）：新增 {result.InsertedRules} 条、补价更新 {result.UpdatedPendingRules} 条（作废 {result.VoidedRecorded} 条、待批价 {result.PendingPriceCount} 条）。";
             await RefreshSuppliersAsync();
             await QueryRulesInternalAsync();
+            WeakReferenceMessenger.Default.Send(new MaterialPriceRulesChangedMessage());
         }
         catch (Exception ex)
         {
@@ -621,6 +640,7 @@ public sealed partial class MaterialManagementViewModel : ObservableObject, IRec
             StatusMessage = $"供应商合并成功：已归并至「{SelectedSupplierForAlias.CanonicalName}」。";
             await RefreshSuppliersAsync(targetId);
             await QueryRulesInternalAsync();
+            WeakReferenceMessenger.Default.Send(new MaterialPriceRulesChangedMessage());
         }
         catch (Exception ex)
         {
