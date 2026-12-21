@@ -14,6 +14,7 @@ using FinTally.Domain.Engines;
 using FinTally.Domain.Enums;
 using FinTally.Domain.ValueObjects;
 using Microsoft.Win32;
+using Serilog;
 
 namespace FinTally.App.ViewModels;
 
@@ -180,6 +181,10 @@ public sealed partial class MaterialManagementViewModel : ObservableObject, IRec
     private readonly SupplierManagementService _supplierService;
     private readonly PurchaseQueryExportService _exportService;
     private readonly IImportIssuesExporter _issuesExporter;
+    private CancellationTokenSource? _queryCts;
+    private int _suppressAutoQueryDepth;
+    private bool _isQueryRunning;
+    private bool _hasPendingAutoQuery;
 
     public ObservableCollection<FilterOption<long?>> SupplierFilterOptions { get; } = [];
     public ObservableCollection<MaterialPriceRuleView> PriceRules { get; } = [];
@@ -209,9 +214,10 @@ public sealed partial class MaterialManagementViewModel : ObservableObject, IRec
     [ObservableProperty] private string? _selectedAliasToRemove;
 
     [ObservableProperty] private string _statusMessage = "就绪：支持物料导入、单价补录编辑、作废/删除及供应商简称与重复合并";
-    [ObservableProperty] [NotifyPropertyChangedFor(nameof(IsNotBusy))] private bool _isBusy;
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(IsNotBusy))] [NotifyPropertyChangedFor(nameof(IsAutoQuerySuppressed))] private bool _isBusy;
 
     public bool IsNotBusy => !IsBusy;
+    public bool IsAutoQuerySuppressed => IsBusy || _suppressAutoQueryDepth > 0;
 
     public MaterialManagementViewModel(
         MaterialImportService materialImportService,
@@ -233,6 +239,7 @@ public sealed partial class MaterialManagementViewModel : ObservableObject, IRec
 
     public void Receive(DatabaseRestoredMessage message)
     {
+        CancelActiveQuery();
         SelectedRule = null;
         TaskSafeRunner.FireAndForget(LoadAllAsync(), "恢复后重载物料与供应商数据", err => StatusMessage = err);
     }
@@ -257,6 +264,7 @@ public sealed partial class MaterialManagementViewModel : ObservableObject, IRec
         EditEffFrom = value.EffectiveFrom.ToDateTime(TimeOnly.MinValue);
         EditEffTo = value.EffectiveTo.ToDateTime(TimeOnly.MinValue);
         EditPriceRemark = value.PriceRemark ?? string.Empty;
+
     }
 
     partial void OnSelectedSupplierForAliasChanged(SupplierWithAliases? value)
@@ -273,6 +281,7 @@ public sealed partial class MaterialManagementViewModel : ObservableObject, IRec
     public async Task LoadAllAsync()
     {
         if (IsBusy) return;
+        CancelActiveQuery();
         IsBusy = true;
         try
         {
@@ -285,18 +294,56 @@ public sealed partial class MaterialManagementViewModel : ObservableObject, IRec
         }
     }
 
-    [RelayCommand]
+    [RelayCommand(AllowConcurrentExecutions = true)]
     private async Task QueryRulesAsync()
     {
+        if (_isQueryRunning)
+        {
+            _hasPendingAutoQuery = true;
+            CancelActiveQuery();
+            return;
+        }
+
         if (IsBusy) return;
-        IsBusy = true;
+
+        _isQueryRunning = true;
         try
         {
-            await QueryRulesInternalAsync();
+            do
+            {
+                _hasPendingAutoQuery = false;
+                using var queryCts = new CancellationTokenSource();
+                _queryCts = queryCts;
+                try
+                {
+                    await QueryRulesInternalAsync(queryCts.Token);
+                }
+                catch (OperationCanceledException) when (_hasPendingAutoQuery)
+                {
+                    // 筛选条件已更新，立即按最新条件重查
+                }
+                catch (OperationCanceledException)
+                {
+                    // 被其他任务取消，静默结束
+                }
+                catch (Exception ex)
+                {
+                    Log.Error(ex, "物料价格规则查询失败");
+                    StatusMessage = $"查询失败：{ex.Message}";
+                }
+                finally
+                {
+                    if (ReferenceEquals(_queryCts, queryCts))
+                    {
+                        _queryCts = null;
+                    }
+                }
+            }
+            while (_hasPendingAutoQuery && !IsBusy);
         }
         finally
         {
-            IsBusy = false;
+            _isQueryRunning = false;
         }
     }
 
@@ -585,33 +632,58 @@ public sealed partial class MaterialManagementViewModel : ObservableObject, IRec
         }
     }
 
-    private async Task RefreshSuppliersAsync(long? reselectSupplierId = null)
+    private IDisposable SuppressAutoQuery()
     {
-        long? prevFilterId = SelectedSupplierFilter?.Value;
-        long? targetAliasSupId = reselectSupplierId ?? SelectedSupplierForAlias?.SupplierId;
-
-        IReadOnlyList<SupplierWithAliases> list = await _supplierService.GetAllAsync();
-
-        Suppliers.Clear();
-        SupplierFilterOptions.Clear();
-        SupplierFilterOptions.Add(new FilterOption<long?>(null, "全部供应商"));
-
-        foreach (SupplierWithAliases s in list)
+        _suppressAutoQueryDepth++;
+        OnPropertyChanged(nameof(IsAutoQuerySuppressed));
+        return new DeferScope(() =>
         {
-            Suppliers.Add(s);
-            SupplierFilterOptions.Add(new FilterOption<long?>(s.SupplierId, s.CanonicalName));
-        }
-
-        SelectedSupplierFilter = SupplierFilterOptions.FirstOrDefault(o => o.Value == prevFilterId) ?? SupplierFilterOptions[0];
-        SelectedSupplierForAlias = Suppliers.FirstOrDefault(s => s.SupplierId == targetAliasSupId) ?? Suppliers.FirstOrDefault();
+            _suppressAutoQueryDepth = Math.Max(0, _suppressAutoQueryDepth - 1);
+            OnPropertyChanged(nameof(IsAutoQuerySuppressed));
+        });
     }
 
-    private async Task QueryRulesInternalAsync()
+    private void CancelActiveQuery()
+    {
+        CancellationTokenSource? cts = _queryCts;
+        if (cts is not null && !cts.IsCancellationRequested)
+        {
+            try { cts.Cancel(); } catch { }
+        }
+    }
+
+    private async Task RefreshSuppliersAsync(long? reselectSupplierId = null)
+    {
+        using (SuppressAutoQuery())
+        {
+            long? prevFilterId = SelectedSupplierFilter?.Value;
+            long? targetAliasSupId = reselectSupplierId ?? SelectedSupplierForAlias?.SupplierId;
+
+            IReadOnlyList<SupplierWithAliases> list = await _supplierService.GetAllAsync();
+
+            Suppliers.Clear();
+            SupplierFilterOptions.Clear();
+            SupplierFilterOptions.Add(new FilterOption<long?>(null, "全部供应商"));
+
+            foreach (SupplierWithAliases s in list)
+            {
+                Suppliers.Add(s);
+                SupplierFilterOptions.Add(new FilterOption<long?>(s.SupplierId, s.CanonicalName));
+            }
+
+            SelectedSupplierFilter = SupplierFilterOptions.FirstOrDefault(o => o.Value == prevFilterId) ?? SupplierFilterOptions[0];
+            SelectedSupplierForAlias = Suppliers.FirstOrDefault(s => s.SupplierId == targetAliasSupId) ?? Suppliers.FirstOrDefault();
+        }
+    }
+
+    private async Task QueryRulesInternalAsync(CancellationToken ct = default)
     {
         IReadOnlyList<MaterialPriceRuleView> rules = await _materialImportService.QueryRulesAsync(
             supplierId: SelectedSupplierFilter?.Value,
             keyword: string.IsNullOrWhiteSpace(Keyword) ? null : Keyword.Trim(),
-            includeVoided: IncludeVoided);
+            includeVoided: IncludeVoided,
+            ct: ct);
+        ct.ThrowIfCancellationRequested();
 
         PriceRules.Clear();
         foreach (MaterialPriceRuleView r in rules)

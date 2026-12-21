@@ -14,6 +14,7 @@ using FinTally.Domain.Entities;
 using FinTally.Domain.Enums;
 using FinTally.Domain.ValueObjects;
 using Microsoft.Win32;
+using Serilog;
 
 namespace FinTally.App.ViewModels;
 
@@ -25,6 +26,10 @@ public sealed partial class AccountingCenterViewModel : ObservableObject, IRecip
     private readonly SupplierManagementService _supplierService;
     private readonly PurchaseImportService _purchaseImportService;
     private CancellationTokenSource? _opCts;
+    private CancellationTokenSource? _queryCts;
+    private int _suppressAutoQueryDepth;
+    private bool _isQueryRunning;
+    private bool _hasPendingAutoQuery;
 
     [RelayCommand]
     private void CancelOperation()
@@ -62,11 +67,12 @@ public sealed partial class AccountingCenterViewModel : ObservableObject, IRecip
     [ObservableProperty] private string _totalTaxDisplay = "0.0000";
     [ObservableProperty] private string _totalGrossDisplay = "0.0000";
     [ObservableProperty] private string _statusMessage = "就绪：按引用单号「年度-月份」自动匹配有效价格区间，执行公斤封顶与 4 位小数价税反算";
-    [ObservableProperty] [NotifyPropertyChangedFor(nameof(IsNotBusy))] private bool _isBusy;
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(IsNotBusy))] [NotifyPropertyChangedFor(nameof(IsAutoQuerySuppressed))] private bool _isBusy;
 
     public bool IsNotBusy => !IsBusy;
-    public bool CanPrevPage => CurrentPage > 1 && !IsBusy;
-    public bool CanNextPage => CurrentPage < TotalPages && !IsBusy;
+    public bool IsAutoQuerySuppressed => IsBusy || _suppressAutoQueryDepth > 0;
+    public bool CanPrevPage => CurrentPage > 1 && !IsBusy && !_isQueryRunning;
+    public bool CanNextPage => CurrentPage < TotalPages && !IsBusy && !_isQueryRunning;
     public string PageInfoDisplay => $"第 {CurrentPage} / {Math.Max(1, TotalPages)} 页（共 {TotalRowCount} 条）";
 
     public AccountingCenterViewModel(
@@ -93,6 +99,7 @@ public sealed partial class AccountingCenterViewModel : ObservableObject, IRecip
 
     public void Receive(DatabaseRestoredMessage message)
     {
+        CancelActiveQuery();
         SelectedItem = null;
         CurrentPage = 1;
         TaskSafeRunner.FireAndForget(LoadAllAsync(), "恢复后重载财务核算数据", err => StatusMessage = err);
@@ -115,12 +122,17 @@ public sealed partial class AccountingCenterViewModel : ObservableObject, IRecip
 
     public async Task LoadAndSelectBatchAsync(long batchId)
     {
+        CancelActiveQuery();
         IsBusy = true;
         try
         {
-            await RefreshFiltersAsync();
-            SelectedBatch = BatchOptions.FirstOrDefault(b => b.Value == batchId) ?? BatchOptions[0];
-            SelectedStatus = StatusOptions[0];
+            using (SuppressAutoQuery())
+            {
+                await RefreshFiltersAsync();
+                SelectedBatch = BatchOptions.FirstOrDefault(b => b.Value == batchId) ?? BatchOptions[0];
+                SelectedStatus = StatusOptions[0];
+            }
+
             CurrentPage = 1;
             await QueryInternalAsync();
         }
@@ -137,6 +149,7 @@ public sealed partial class AccountingCenterViewModel : ObservableObject, IRecip
     public async Task LoadAllAsync()
     {
         if (IsBusy) return;
+        CancelActiveQuery();
         IsBusy = true;
         try
         {
@@ -151,53 +164,77 @@ public sealed partial class AccountingCenterViewModel : ObservableObject, IRecip
         }
     }
 
+    [RelayCommand(AllowConcurrentExecutions = true)]
+    private Task QueryAsync() => ExecutePagedQueryAsync(resetToFirstPage: true);
+
     [RelayCommand]
-    private async Task QueryAsync()
+    private Task PrevPageAsync() =>
+        CurrentPage > 1 ? ExecutePagedQueryAsync(resetToFirstPage: false, pageDelta: -1) : Task.CompletedTask;
+
+    [RelayCommand]
+    private Task NextPageAsync() =>
+        CurrentPage < TotalPages ? ExecutePagedQueryAsync(resetToFirstPage: false, pageDelta: 1) : Task.CompletedTask;
+
+    private async Task ExecutePagedQueryAsync(bool resetToFirstPage, int pageDelta = 0)
     {
+        if (_isQueryRunning)
+        {
+            if (resetToFirstPage)
+            {
+                _hasPendingAutoQuery = true;
+                CancelActiveQuery();
+            }
+
+            return;
+        }
+
         if (IsBusy) return;
-        IsBusy = true;
-        try
-        {
-            CurrentPage = 1;
-            await QueryInternalAsync();
-        }
-        finally
-        {
-            IsBusy = false;
-            NotifyPaginationChanged();
-        }
-    }
 
-    [RelayCommand]
-    private async Task PrevPageAsync()
-    {
-        if (IsBusy || CurrentPage <= 1) return;
-        IsBusy = true;
+        _isQueryRunning = true;
+        NotifyPaginationChanged();
         try
         {
-            CurrentPage--;
-            await QueryInternalAsync();
-        }
-        finally
-        {
-            IsBusy = false;
-            NotifyPaginationChanged();
-        }
-    }
+            bool isFirstIteration = true;
+            do
+            {
+                _hasPendingAutoQuery = false;
+                CurrentPage = isFirstIteration && !resetToFirstPage
+                    ? Math.Clamp(CurrentPage + pageDelta, 1, Math.Max(1, TotalPages))
+                    : 1;
+                isFirstIteration = false;
 
-    [RelayCommand]
-    private async Task NextPageAsync()
-    {
-        if (IsBusy || CurrentPage >= TotalPages) return;
-        IsBusy = true;
-        try
-        {
-            CurrentPage++;
-            await QueryInternalAsync();
+                using var queryCts = new CancellationTokenSource();
+                _queryCts = queryCts;
+                try
+                {
+                    await QueryInternalAsync(queryCts.Token);
+                }
+                catch (OperationCanceledException) when (_hasPendingAutoQuery)
+                {
+                    // 筛选条件已更新，立即按最新条件重查
+                }
+                catch (OperationCanceledException)
+                {
+                    // 被其他任务取消，静默结束
+                }
+                catch (Exception ex)
+                {
+                    Log.Error(ex, "财务核算明细查询失败");
+                    StatusMessage = $"查询失败：{ex.Message}";
+                }
+                finally
+                {
+                    if (ReferenceEquals(_queryCts, queryCts))
+                    {
+                        _queryCts = null;
+                    }
+                }
+            }
+            while (_hasPendingAutoQuery && !IsBusy);
         }
         finally
         {
-            IsBusy = false;
+            _isQueryRunning = false;
             NotifyPaginationChanged();
         }
     }
@@ -205,13 +242,18 @@ public sealed partial class AccountingCenterViewModel : ObservableObject, IRecip
     [RelayCommand]
     private async Task ResetFilterAsync()
     {
-        SelectedSupplier = SupplierOptions.FirstOrDefault();
-        SelectedBatch = BatchOptions.FirstOrDefault();
-        SelectedStatus = StatusOptions.FirstOrDefault();
-        DateFrom = null;
-        DateTo = null;
-        FilterByRefYearMonth = false;
-        Keyword = string.Empty;
+        if (IsBusy) return;
+        using (SuppressAutoQuery())
+        {
+            SelectedSupplier = SupplierOptions.FirstOrDefault();
+            SelectedBatch = BatchOptions.FirstOrDefault();
+            SelectedStatus = StatusOptions.FirstOrDefault();
+            DateFrom = null;
+            DateTo = null;
+            FilterByRefYearMonth = false;
+            Keyword = string.Empty;
+        }
+
         await QueryAsync();
     }
 
@@ -454,6 +496,7 @@ public sealed partial class AccountingCenterViewModel : ObservableObject, IRecip
     private async Task ExecuteCalculationAsync(bool includeAlreadyCalculated)
     {
         if (IsBusy) return;
+        CancelActiveQuery();
         IsBusy = true;
         using var cts = new CancellationTokenSource();
         _opCts = cts;
@@ -497,38 +540,62 @@ public sealed partial class AccountingCenterViewModel : ObservableObject, IRecip
         }
     }
 
-    private async Task RefreshFiltersAsync()
+    private IDisposable SuppressAutoQuery()
     {
-        long? prevSup = SelectedSupplier?.Value;
-        long? prevBatch = SelectedBatch?.Value;
-
-        IReadOnlyList<SupplierWithAliases> suppliers = await _supplierService.GetAllAsync();
-        SupplierOptions.Clear();
-        SupplierOptions.Add(new FilterOption<long?>(null, "全部供应商"));
-        foreach (SupplierWithAliases s in suppliers)
+        _suppressAutoQueryDepth++;
+        OnPropertyChanged(nameof(IsAutoQuerySuppressed));
+        return new DeferScope(() =>
         {
-            SupplierOptions.Add(new FilterOption<long?>(s.SupplierId, s.CanonicalName));
-        }
-
-        SelectedSupplier = SupplierOptions.FirstOrDefault(o => o.Value == prevSup) ?? SupplierOptions[0];
-
-        IReadOnlyList<ImportBatch> batches = await _purchaseImportService.GetRecentBatchesAsync(100);
-        BatchOptions.Clear();
-        BatchOptions.Add(new FilterOption<long?>(null, "全部采购批次"));
-        foreach (ImportBatch b in batches.Where(x => x.BatchType == BatchType.Purchase && x.Status == BatchStatus.Active))
-        {
-            BatchOptions.Add(new FilterOption<long?>(b.Id, $"{b.BatchNo} ({b.SourceFile})"));
-        }
-
-        SelectedBatch = BatchOptions.FirstOrDefault(o => o.Value == prevBatch) ?? BatchOptions[0];
+            _suppressAutoQueryDepth = Math.Max(0, _suppressAutoQueryDepth - 1);
+            OnPropertyChanged(nameof(IsAutoQuerySuppressed));
+        });
     }
 
-    private async Task QueryInternalAsync()
+    private void CancelActiveQuery()
+    {
+        CancellationTokenSource? cts = _queryCts;
+        if (cts is not null && !cts.IsCancellationRequested)
+        {
+            try { cts.Cancel(); } catch { }
+        }
+    }
+
+    private async Task RefreshFiltersAsync()
+    {
+        using (SuppressAutoQuery())
+        {
+            long? prevSup = SelectedSupplier?.Value;
+            long? prevBatch = SelectedBatch?.Value;
+
+            IReadOnlyList<SupplierWithAliases> suppliers = await _supplierService.GetAllAsync();
+            SupplierOptions.Clear();
+            SupplierOptions.Add(new FilterOption<long?>(null, "全部供应商"));
+            foreach (SupplierWithAliases s in suppliers)
+            {
+                SupplierOptions.Add(new FilterOption<long?>(s.SupplierId, s.CanonicalName));
+            }
+
+            SelectedSupplier = SupplierOptions.FirstOrDefault(o => o.Value == prevSup) ?? SupplierOptions[0];
+
+            IReadOnlyList<ImportBatch> batches = await _purchaseImportService.GetRecentBatchesAsync(100);
+            BatchOptions.Clear();
+            BatchOptions.Add(new FilterOption<long?>(null, "全部采购批次"));
+            foreach (ImportBatch b in batches.Where(x => x.BatchType == BatchType.Purchase && x.Status == BatchStatus.Active))
+            {
+                BatchOptions.Add(new FilterOption<long?>(b.Id, $"{b.BatchNo} ({b.SourceFile})"));
+            }
+
+            SelectedBatch = BatchOptions.FirstOrDefault(o => o.Value == prevBatch) ?? BatchOptions[0];
+        }
+    }
+
+    private async Task QueryInternalAsync(CancellationToken ct = default)
     {
         int offset = Math.Max(0, (CurrentPage - 1) * PageSize);
         PurchaseQueryFilter filter = BuildQueryFilter(PageSize, offset);
-        IReadOnlyList<PurchaseDetailView> rows = await _accountingService.QueryDetailsAsync(filter);
-        PurchaseTotalsSummary totals = await _accountingService.QueryTotalsAsync(filter);
+        IReadOnlyList<PurchaseDetailView> rows = await _accountingService.QueryDetailsAsync(filter, ct);
+        PurchaseTotalsSummary totals = await _accountingService.QueryTotalsAsync(filter, ct);
+        ct.ThrowIfCancellationRequested();
 
         Items.Clear();
         foreach (PurchaseDetailView row in rows)

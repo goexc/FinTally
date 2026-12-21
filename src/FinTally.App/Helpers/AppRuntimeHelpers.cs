@@ -40,3 +40,11 @@ public static class TaskSafeRunner
         }
     }
 }
+
+/// <summary>轻量作用域回调释放器（用于 ViewModel 批量更新筛选条件时成对抑制自动查询）。</summary>
+public sealed class DeferScope(Action onDispose) : IDisposable
+{
+    private Action? _onDispose = onDispose;
+
+    public void Dispose() => Interlocked.Exchange(ref _onDispose, null)?.Invoke();
+}

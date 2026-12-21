@@ -444,6 +444,7 @@ public sealed partial class ReconciliationWorkbenchViewModel : ObservableObject,
         }
     }
 
+    [RelayCommand]
     private void ApplyLineFilter()
     {
         DisplayedLines.Clear();
