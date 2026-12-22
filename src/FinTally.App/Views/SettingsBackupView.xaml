@@ -23,16 +23,16 @@
             </ProgressBar.Style>
         </ProgressBar>
 
-        <DockPanel Grid.Row="1" Margin="0,0,0,8">
-            <StackPanel DockPanel.Dock="Left">
-                <TextBlock Text="系统参数设置、账套安全存储与热备份" FontSize="18" FontWeight="SemiBold" Foreground="#111827" />
-                <TextBlock Text="{Binding StatusMessage}" FontSize="11.5" Foreground="#059669" Margin="0,2,0,0" TextWrapping="Wrap" />
-            </StackPanel>
-            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" IsEnabled="{Binding IsNotBusy}">
+        <DockPanel Grid.Row="1" Margin="0,0,0,8" LastChildFill="True">
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="12,0,0,0" IsEnabled="{Binding IsNotBusy}">
                 <ui:Button Content="{Binding PinBackupButtonText}" Command="{Binding TogglePinSelectedBackupCommand}" Margin="0,0,6,0" />
                 <ui:Button Content="恢复选中备份" Command="{Binding RestoreSelectedBackupCommand}" Margin="0,0,6,0" />
                 <ui:Button Content="导出独立快照" Command="{Binding ExportBackupSnapshotCommand}" Margin="0,0,6,0" />
                 <ui:Button Content="立即创建热备份" Appearance="Primary" Command="{Binding CreateBackupCommand}" />
+            </StackPanel>
+            <StackPanel VerticalAlignment="Center">
+                <TextBlock Text="系统参数设置、账套安全存储与热备份" FontSize="18" FontWeight="SemiBold" Foreground="#111827" TextTrimming="CharacterEllipsis" />
+                <TextBlock Text="{Binding StatusMessage}" FontSize="11.5" Foreground="#059669" Margin="0,2,0,0" TextWrapping="Wrap" />
             </StackPanel>
         </DockPanel>
 

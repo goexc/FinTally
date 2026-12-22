@@ -14,6 +14,10 @@
     <PackageReference Include="WPF-UI" />
   </ItemGroup>
 
+  <ItemGroup>
+    <Resource Include="Assets\FinTally.png" />
+  </ItemGroup>
+
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <TargetFramework>net10.0-windows</TargetFramework>

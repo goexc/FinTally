@@ -27,17 +27,20 @@
             </ProgressBar.Style>
         </ProgressBar>
 
-        <DockPanel Grid.Row="1" Margin="0,0,0,6">
-            <StackPanel DockPanel.Dock="Left">
-                <TextBlock Text="供应商交货明细对账工作台（格式 A）" FontSize="18" FontWeight="SemiBold" Foreground="#111827" />
-                <TextBlock Text="{Binding StatusMessage}" FontSize="11.5" Foreground="#4B5563" Margin="0,2,0,0" TextWrapping="Wrap" />
-            </StackPanel>
-
-            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" IsEnabled="{Binding IsNotBusy}">
-                <ui:Button Content="选择供应商格式 A 文件" Command="{Binding PickSupplierFileCommand}" Margin="0,0,6,0" />
+        <DockPanel Grid.Row="1" Margin="0,0,0,6" LastChildFill="True">
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="12,0,0,0" IsEnabled="{Binding IsNotBusy}">
+                <ui:Button Content="选择供应商对账文件"
+                           Command="{Binding PickSupplierFileCommand}"
+                           ToolTip="选择符合「标准采购开单」格式的供应商回传交货明细 (.xlsx)"
+                           Margin="0,0,6,0" />
                 <ui:Button Content="开始对账比对" Appearance="Primary" Command="{Binding RunReconciliationCommand}" Margin="0,0,6,0" />
                 <ui:Button Content="确认核销锁定" Command="{Binding ConfirmAndLockCommand}" IsEnabled="{Binding CanConfirmLock}" Margin="0,0,6,0" />
                 <ui:Button Content="导出多表差异报告" Command="{Binding ExportReportCommand}" IsEnabled="{Binding HasOutcome}" />
+            </StackPanel>
+
+            <StackPanel VerticalAlignment="Center">
+                <TextBlock Text="供应商交货明细对账工作台（标准采购开单格式）" FontSize="18" FontWeight="SemiBold" Foreground="#111827" TextTrimming="CharacterEllipsis" />
+                <TextBlock Text="{Binding StatusMessage}" FontSize="11.5" Foreground="#4B5563" Margin="0,2,0,0" TextWrapping="Wrap" />
             </StackPanel>
         </DockPanel>
 

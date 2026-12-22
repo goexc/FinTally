@@ -5,6 +5,8 @@
                  Title="人工裁决月内多价冲突"
                  Width="780"
                  Height="440"
+                 MinWidth="700"
+                 MinHeight="380"
                  WindowStartupLocation="CenterOwner"
                  ExtendsContentIntoTitleBar="True">
     <Grid>
@@ -13,7 +15,14 @@
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
-        <ui:TitleBar Grid.Row="0" Title="人工裁决月内多价冲突（人工指定版本）" ShowMinimize="False" ShowMaximize="False" />
+        <ui:TitleBar Grid.Row="0" Title="人工裁决月内多价冲突（人工指定版本）" ShowMinimize="False" ShowMaximize="False">
+            <ui:TitleBar.Icon>
+                <ui:ImageIcon Source="pack://application:,,,/Assets/FinTally.png"
+                              Width="18"
+                              Height="18"
+                              RenderOptions.BitmapScalingMode="HighQuality" />
+            </ui:TitleBar.Icon>
+        </ui:TitleBar>
 
         <Grid Grid.Row="1" Margin="14,8,14,12">
             <Grid.RowDefinitions>

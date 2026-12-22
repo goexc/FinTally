@@ -7,8 +7,8 @@
                  Title="{Binding WindowTitle}"
                  Width="1040"
                  Height="700"
-                 MinWidth="780"
-                 MinHeight="540"
+                 MinWidth="840"
+                 MinHeight="560"
                  ExtendsContentIntoTitleBar="True"
                  WindowBackdropType="None"
                  UseLayoutRounding="True"
@@ -22,7 +22,14 @@
         <ui:TitleBar Grid.Row="0"
                      Title="{Binding WindowTitle}"
                      ShowMaximize="True"
-                     ShowMinimize="True" />
+                     ShowMinimize="True">
+            <ui:TitleBar.Icon>
+                <ui:ImageIcon Source="pack://application:,,,/Assets/FinTally.png"
+                              Width="18"
+                              Height="18"
+                              RenderOptions.BitmapScalingMode="HighQuality" />
+            </ui:TitleBar.Icon>
+        </ui:TitleBar>
 
         <Grid Grid.Row="1" Margin="14,6,14,12">
             <Grid.RowDefinitions>

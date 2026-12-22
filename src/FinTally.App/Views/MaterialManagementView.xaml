@@ -23,19 +23,19 @@
             </ProgressBar.Style>
         </ProgressBar>
 
-        <DockPanel Grid.Row="1" Margin="0,0,0,8">
-            <StackPanel DockPanel.Dock="Left">
-                <TextBlock Text="物料价格区间与供应商简称映射" FontSize="18" FontWeight="SemiBold" Foreground="#111827" />
-                <TextBlock Text="{Binding StatusMessage}" FontSize="11.5" Foreground="#6B7280" Margin="0,2,0,0" />
-            </StackPanel>
-
-            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" IsEnabled="{Binding IsNotBusy}">
+        <DockPanel Grid.Row="1" Margin="0,0,0,8" LastChildFill="True">
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="12,0,0,0" IsEnabled="{Binding IsNotBusy}">
                 <ui:Button Content="价格走势图"
                            Command="{Binding OpenPriceTrendCommand}"
                            ToolTip="打开非模态价格走势分析窗（可并排跟随主表切换，或在走势窗锁定对比多物料）"
                            Margin="0,0,6,0" />
                 <ui:Button Content="下载标准物料表模板" Command="{Binding ExportMaterialTemplateCommand}" Margin="0,0,6,0" />
                 <ui:Button Content="导入物料价格表 (.xlsx)" Appearance="Primary" Command="{Binding ImportMaterialFileCommand}" />
+            </StackPanel>
+
+            <StackPanel VerticalAlignment="Center">
+                <TextBlock Text="物料价格区间与供应商简称映射" FontSize="18" FontWeight="SemiBold" Foreground="#111827" TextTrimming="CharacterEllipsis" />
+                <TextBlock Text="{Binding StatusMessage}" FontSize="11.5" Foreground="#6B7280" Margin="0,2,0,0" TextTrimming="CharacterEllipsis" ToolTip="{Binding StatusMessage}" />
             </StackPanel>
         </DockPanel>
 
@@ -155,7 +155,7 @@
                         <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,6" IsEnabled="{Binding IsNotBusy}">
                             <TextBox Width="250"
                                      Text="{Binding NewSupplierCanonicalName, UpdateSourceTrigger=PropertyChanged}"
-                                     ToolTip="输入供应商工商全称，例如：诸城市盛祥机械有限公司"
+                                     ToolTip="输入供应商工商全称，例如：示例精密机械有限公司"
                                      Margin="0,0,6,0" />
                             <ui:Button Content="新增供应商全称" Appearance="Primary" Command="{Binding AddSupplierCommand}" />
                         </StackPanel>
@@ -186,7 +186,7 @@
                                 <StackPanel Orientation="Horizontal">
                                     <TextBox Width="175"
                                              Text="{Binding NewAliasName, UpdateSourceTrigger=PropertyChanged}"
-                                             ToolTip="输入物料表中的简称，如：盛祥机械"
+                                             ToolTip="输入物料表中的简称，如：示例机械"
                                              Margin="0,0,6,0" />
                                     <ui:Button Content="绑定简称" Appearance="Primary" Command="{Binding BindAliasCommand}" />
                                 </StackPanel>

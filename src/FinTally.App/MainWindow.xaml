@@ -3,10 +3,10 @@
                  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                  xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
                  Title="FinTally · 财务核算与供应商对账系统"
-                 Width="1280"
-                 Height="800"
-                 MinWidth="1024"
-                 MinHeight="680"
+                 Width="1360"
+                 Height="840"
+                 MinWidth="1220"
+                 MinHeight="720"
                  WindowStartupLocation="CenterScreen"
                  ExtendsContentIntoTitleBar="True"
                  WindowBackdropType="Mica">
@@ -19,7 +19,14 @@
         <ui:TitleBar Grid.Row="0"
                      Title="FinTally · 财务核算与供应商对账系统"
                      ShowMaximize="True"
-                     ShowMinimize="True" />
+                     ShowMinimize="True">
+            <ui:TitleBar.Icon>
+                <ui:ImageIcon Source="pack://application:,,,/Assets/FinTally.png"
+                              Width="18"
+                              Height="18"
+                              RenderOptions.BitmapScalingMode="HighQuality" />
+            </ui:TitleBar.Icon>
+        </ui:TitleBar>
 
         <Grid Grid.Row="1">
             <Grid.ColumnDefinitions>

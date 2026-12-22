@@ -5,6 +5,8 @@
                  Title="物料价格表导入预检（区间冲突、智能补价与简称绑定）"
                  Width="1150"
                  Height="760"
+                 MinWidth="980"
+                 MinHeight="620"
                  WindowStartupLocation="CenterOwner"
                  ExtendsContentIntoTitleBar="True">
     <Grid>
@@ -13,7 +15,14 @@
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
-        <ui:TitleBar Grid.Row="0" Title="物料价格表导入预检与区间冲突扫描" ShowMinimize="False" />
+        <ui:TitleBar Grid.Row="0" Title="物料价格表导入预检与区间冲突扫描" ShowMinimize="False">
+            <ui:TitleBar.Icon>
+                <ui:ImageIcon Source="pack://application:,,,/Assets/FinTally.png"
+                              Width="18"
+                              Height="18"
+                              RenderOptions.BitmapScalingMode="HighQuality" />
+            </ui:TitleBar.Icon>
+        </ui:TitleBar>
 
         <Grid Grid.Row="1" Margin="14,8,14,12">
             <Grid.RowDefinitions>

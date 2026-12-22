@@ -22,7 +22,14 @@
         <ui:TitleBar Grid.Row="0"
                      Title="最终确认（第 2 / 2 步）— 清空系统全部数据"
                      ShowMinimize="False"
-                     ShowMaximize="False" />
+                     ShowMaximize="False">
+            <ui:TitleBar.Icon>
+                <ui:ImageIcon Source="pack://application:,,,/Assets/FinTally.png"
+                              Width="18"
+                              Height="18"
+                              RenderOptions.BitmapScalingMode="HighQuality" />
+            </ui:TitleBar.Icon>
+        </ui:TitleBar>
 
         <ScrollViewer Grid.Row="1"
                       VerticalScrollBarVisibility="Auto"

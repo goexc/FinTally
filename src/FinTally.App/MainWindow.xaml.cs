@@ -15,6 +15,7 @@ public partial class MainWindow : FluentWindow
     public MainWindow(MainWindowViewModel viewModel)
     {
         InitializeComponent();
+        ApplyWorkAreaSafeBounds();
         DataContext = viewModel;
     }
 
@@ -91,5 +92,38 @@ public partial class MainWindow : FluentWindow
     {
         base.OnClosed(e);
         _onExitAfterCloseRequested?.Invoke();
+    }
+
+    private void ApplyWorkAreaSafeBounds()
+    {
+        Rect workArea = SystemParameters.WorkArea;
+        if (workArea.Width <= 0 || workArea.Height <= 0)
+        {
+            return;
+        }
+
+        // 在极小逻辑分辨率/高缩放屏幕下保护下限不超出可见工作区，同时常规屏幕严格保持 1220x720 最小尺寸
+        double maxUsableWidth = Math.Max(960, workArea.Width - 16);
+        double maxUsableHeight = Math.Max(600, workArea.Height - 16);
+
+        if (MinWidth > maxUsableWidth)
+        {
+            MinWidth = maxUsableWidth;
+        }
+
+        if (MinHeight > maxUsableHeight)
+        {
+            MinHeight = maxUsableHeight;
+        }
+
+        if (Width > workArea.Width - 24)
+        {
+            Width = Math.Max(MinWidth, workArea.Width - 24);
+        }
+
+        if (Height > workArea.Height - 24)
+        {
+            Height = Math.Max(MinHeight, workArea.Height - 24);
+        }
     }
 }
