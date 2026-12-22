@@ -45,35 +45,98 @@ function Read-ChoiceLine {
     return $line.Trim().ToUpperInvariant()
 }
 
+function Get-NormalizedDirPrefix {
+    param([string]$DirPath)
+    return ([System.IO.Path]::GetFullPath($DirPath).TrimEnd('\', '/') + '\')
+}
+
 function Ensure-NoRunningApp {
+    $publishPrefix = Get-NormalizedDirPrefix $PublishWinDir
+    $isRetry = $false
+
     while ($true) {
         $procs = @(Get-Process -Name "FinTally.App" -ErrorAction SilentlyContinue)
         if ($procs.Count -eq 0) {
+            if ($isRetry) {
+                Write-Host "[检测通过] 目标应用已完全退出，即将继续执行构建..." -ForegroundColor Green
+            }
+            return $true
+        }
+
+        $lockingProcs = @()
+        $otherProcs = @()
+        foreach ($p in $procs) {
+            $pPath = ""
+            try { $pPath = $p.Path } catch { }
+
+            if ([string]::IsNullOrWhiteSpace($pPath)) {
+                # 无法读取进程路径时按保守策略视为可能占用发布目录
+                $lockingProcs += [PSCustomObject]@{ Id = $p.Id; Path = "(路径受系统保护，可能占用当前发布目录)" }
+            }
+            else {
+                $fullExe = [System.IO.Path]::GetFullPath($pPath)
+                if ($fullExe.StartsWith($publishPrefix, [System.StringComparison]::OrdinalIgnoreCase)) {
+                    $lockingProcs += [PSCustomObject]@{ Id = $p.Id; Path = $fullExe }
+                }
+                else {
+                    $otherProcs += [PSCustomObject]@{ Id = $p.Id; Path = $fullExe }
+                }
+            }
+        }
+
+        if ($lockingProcs.Count -eq 0) {
+            if ($otherProcs.Count -gt 0) {
+                Write-Host ""
+                Write-Host "[提示] 检测到其他目录正在运行 FinTally.App.exe（不占用当前 publish\win-x64，不影响本次构建）：" -ForegroundColor DarkCyan
+                foreach ($op in $otherProcs) {
+                    Write-Host "  - PID $($op.Id)  $($op.Path)" -ForegroundColor DarkCyan
+                }
+            }
+
+            if ($isRetry) {
+                Write-Host "[检测通过] 当前发布目录的占用已解除，即将继续执行构建..." -ForegroundColor Green
+            }
             return $true
         }
 
         Write-Host ""
-        Write-Host "[提示] 检测到 FinTally.App.exe 正在运行（可能驻留在任务栏托盘中）：" -ForegroundColor Yellow
-        foreach ($p in $procs) {
-            $pPath = ""
-            try { $pPath = $p.Path } catch { }
-            Write-Host "  - PID $($p.Id)  $pPath" -ForegroundColor Yellow
-        }
-        Write-Host "  若程序正从 publish\win-x64 运行，将导致清理旧发布目录失败。" -ForegroundColor Yellow
-        Write-Host ""
-
-        $ans = Read-ChoiceLine "请输入 [Y] 自动关闭运行中的程序 / [R] 手动退出后重试 / [N] 返回主菜单，然后按回车: "
-        if ($ans -eq "Y") {
-            Write-Host "正在关闭 FinTally.App.exe ..." -ForegroundColor Cyan
-            $procs | Stop-Process -Force -ErrorAction SilentlyContinue
-            Start-Sleep -Milliseconds 800
-            continue
-        }
-        elseif ($ans -eq "R") {
-            continue
+        if ($isRetry) {
+            Write-Host "[仍被占用] 检测到目标目录下的 FinTally.App.exe 仍在运行，尚未完全退出！" -ForegroundColor Red
         }
         else {
+            Write-Host "============================================================" -ForegroundColor Yellow
+            Write-Host "[安全提醒] 检测到当前发布目录中的 FinTally 正在运行！" -ForegroundColor Yellow
+            Write-Host "============================================================" -ForegroundColor Yellow
+        }
+
+        foreach ($lp in $lockingProcs) {
+            Write-Host "  - PID $($lp.Id)  $($lp.Path)" -ForegroundColor Yellow
+        }
+
+        Write-Host ""
+        Write-Host "  为避免覆盖文件失败并保护未保存的财务数据，请先手动执行以下操作：" -ForegroundColor White
+        Write-Host "    1. 在 FinTally 中确认当前数据已保存，且无导入/核算/备份任务正在执行；" -ForegroundColor Gray
+        Write-Host "    2. 右键任务栏右下角 FinTally 托盘图标，选择「退出 FinTally」" -ForegroundColor Gray
+        Write-Host "       （注意：仅点击窗口右上角关闭按钮可能会最小化至托盘，进程不会退出）。" -ForegroundColor DarkGray
+        Write-Host ""
+        Write-Host "    [1] 已退出，继续构建（将重新检测进程状态）" -ForegroundColor Green
+        Write-Host "    [2] 未退出，取消构建（返回主菜单）" -ForegroundColor Yellow
+        Write-Host ""
+
+        $ans = Read-ChoiceLine "请输入选项 [1 / 2] 并按回车: "
+        if ($ans -eq "1") {
+            $isRetry = $true
+            continue
+        }
+        elseif ($ans -eq "2" -or $ans -eq "0") {
+            Write-Host ""
+            Write-Host "[已取消] 本次构建已取消，正在返回主菜单..." -ForegroundColor Yellow
+            Start-Sleep -Milliseconds 900
             return $false
+        }
+        else {
+            Write-Host "[提示] 无效输入「$ans」，请输入 1 或 2。" -ForegroundColor Yellow
+            $isRetry = $true
         }
     }
 }
@@ -164,8 +227,8 @@ while ($true) {
         Write-Host "============================================================" -ForegroundColor Green
         Write-Host ""
 
-        $openChoice = Read-ChoiceLine "是否立即打开发布目录 publish\win-x64？[Y/N] (默认 N): "
-        if ($openChoice -eq "Y") {
+        $openChoice = Read-ChoiceLine "是否立即打开发布目录 publish\win-x64？[Y/N] (默认 Y): "
+        if ($openChoice -ne "N") {
             Start-Process explorer.exe -ArgumentList $PublishWinDir
         }
 
