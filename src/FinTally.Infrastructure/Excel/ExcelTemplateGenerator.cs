@@ -86,8 +86,10 @@ public sealed class ExcelTemplateGenerator : IExcelTemplateGenerator
             ws.Cell(2, 5).Style.NumberFormat.Format = "@";
             ws.Cell(2, 5).Value = "DEMO-SPEC-001";
             ws.Cell(2, 6).Value = 1.44m;
+            ws.Cell(2, 6).Style.NumberFormat.Format = "0.##";
             ExcelNumericColumnPalette.ApplyDataCell(ws.Cell(2, 6), ExcelNumericMetric.Weight);
             ws.Cell(2, 7).Value = 10.55m;
+            ws.Cell(2, 7).Style.NumberFormat.Format = "0.##";
             ExcelNumericColumnPalette.ApplyDataCell(ws.Cell(2, 7), ExcelNumericMetric.BasePrice);
             ExcelCellHelper.SetDateCell(ws.Cell(2, 8), new DateOnly(2026, 1, 1));
             ExcelCellHelper.SetDateCell(ws.Cell(2, 9), new DateOnly(2026, 12, 31));
@@ -107,8 +109,10 @@ public sealed class ExcelTemplateGenerator : IExcelTemplateGenerator
             ws.Cell(3, 5).Style.NumberFormat.Format = "@";
             ws.Cell(3, 5).Value = "DEMO-SPEC-002";
             ws.Cell(3, 6).Value = 0m;
+            ws.Cell(3, 6).Style.NumberFormat.Format = "0.##";
             ExcelNumericColumnPalette.ApplyDataCell(ws.Cell(3, 6), ExcelNumericMetric.Weight);
             ws.Cell(3, 7).Value = 12.80m;
+            ws.Cell(3, 7).Style.NumberFormat.Format = "0.##";
             ExcelNumericColumnPalette.ApplyDataCell(ws.Cell(3, 7), ExcelNumericMetric.BasePrice);
             ExcelCellHelper.SetDateCell(ws.Cell(3, 8), new DateOnly(2026, 1, 1));
             ExcelCellHelper.SetDateCell(ws.Cell(3, 9), new DateOnly(2026, 12, 31));
@@ -135,16 +139,16 @@ public sealed class ExcelTemplateGenerator : IExcelTemplateGenerator
     public Task GeneratePurchaseSampleTemplateAsync(string outputPath, CancellationToken ct = default)
     {
         // 示例行 1：送货偏轻（1.40 < 1.44），按送货重量 1.40kg 计价，偏差 = -0.04kg，税率 13%
-        decimal item1Gross = FinanceMath.RoundAmount(100m * (1.40m * 10.55m)); // 1477.0000
-        decimal item1Net = FinanceMath.RoundAmount(item1Gross / 1.13m);        // 1307.0796
-        decimal item1Tax = item1Gross - item1Net;                              // 169.9204
+        decimal item1Gross = FinanceMath.RoundAmount(100m * FinanceMath.RoundMetric(1.40m * 10.55m)); // 1477.00
+        decimal item1Net = FinanceMath.RoundAmount(item1Gross / 1.13m);                                // 1307.08
+        decimal item1Tax = item1Gross - item1Net;                                                      // 169.92
 
         // 示例行 2：送货超重（2.10 > 2.00），按图纸重量 2.00kg 封顶计价，偏差 = 0，税率 13%
-        decimal item2Gross = FinanceMath.RoundAmount(50m * (2.00m * 12.00m));  // 1200.0000
-        decimal item2Net = FinanceMath.RoundAmount(item2Gross / 1.13m);        // 1061.9469
-        decimal item2Tax = item2Gross - item2Net;                              // 138.0531
+        decimal item2Gross = FinanceMath.RoundAmount(50m * FinanceMath.RoundMetric(2.00m * 12.00m));   // 1200.00
+        decimal item2Net = FinanceMath.RoundAmount(item2Gross / 1.13m);                                // 1061.95
+        decimal item2Tax = item2Gross - item2Net;                                                      // 138.05
 
-        decimal declaredGrossTotal = FinanceMath.RoundAmount(item1Gross + item2Gross); // 2677.0000
+        decimal declaredGrossTotal = FinanceMath.RoundAmount(item1Gross + item2Gross);                 // 2677.00
 
         IReadOnlyList<FormatAVoucherBlock> sampleVouchers =
         [

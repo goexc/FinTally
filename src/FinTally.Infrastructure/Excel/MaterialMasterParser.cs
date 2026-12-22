@@ -141,9 +141,13 @@ public sealed partial class MaterialMasterParser : IMaterialMasterParser
             object? wObj = GetCol(values, map.DrawingWeightCol);
             if (wObj is not null && !string.IsNullOrWhiteSpace(ReadObjText(wObj)))
             {
-                if (!TryParseObjDecimal(wObj, out drawingWeight) || drawingWeight < 0m)
+                if (!TryParseObjDecimal(wObj, out decimal parsedDrawW) || parsedDrawW < 0m)
                 {
                     errors.Add("图纸重量格式无效或为负数");
+                }
+                else
+                {
+                    drawingWeight = FinanceMath.RoundMetric(parsedDrawW);
                 }
             }
 
@@ -166,7 +170,7 @@ public sealed partial class MaterialMasterParser : IMaterialMasterParser
             {
                 if (TryParseObjDecimal(pObj, out decimal parsedPrice) && parsedPrice >= 0m)
                 {
-                    unitPrice = parsedPrice;
+                    unitPrice = FinanceMath.RoundMetric(parsedPrice);
                 }
                 else
                 {
@@ -179,7 +183,7 @@ public sealed partial class MaterialMasterParser : IMaterialMasterParser
             {
                 if (TryParseObjTaxRate(GetCol(values, map.TaxRateCol), out decimal parsedTax))
                 {
-                    taxRate = parsedTax;
+                    taxRate = FinanceMath.RoundTaxRate(parsedTax);
                 }
                 else if (!isVoided)
                 {
@@ -506,9 +510,13 @@ public sealed partial class MaterialMasterParser : IMaterialMasterParser
                     IXLCell wCell = ws.Cell(r, map.DrawingWeightCol);
                     if (!wCell.IsEmpty() && !string.IsNullOrWhiteSpace(ExcelCellHelper.ReadText(wCell)))
                     {
-                        if (!ExcelCellHelper.TryReadDecimal(wCell, out drawingWeight) || drawingWeight < 0m)
+                        if (!ExcelCellHelper.TryReadDecimal(wCell, out decimal parsedDrawW) || parsedDrawW < 0m)
                         {
                             errors.Add("图纸重量格式无效或为负数");
+                        }
+                        else
+                        {
+                            drawingWeight = FinanceMath.RoundMetric(parsedDrawW);
                         }
                     }
                 }
@@ -534,7 +542,7 @@ public sealed partial class MaterialMasterParser : IMaterialMasterParser
                     {
                         if (ExcelCellHelper.TryReadDecimal(pCell, out decimal parsedPrice) && parsedPrice >= 0m)
                         {
-                            unitPrice = parsedPrice;
+                            unitPrice = FinanceMath.RoundMetric(parsedPrice);
                         }
                         else
                         {
@@ -549,7 +557,7 @@ public sealed partial class MaterialMasterParser : IMaterialMasterParser
                     IXLCell tCell = ws.Cell(r, map.TaxRateCol);
                     if (ExcelCellHelper.TryReadTaxRate(tCell, out decimal parsedTax))
                     {
-                        taxRate = parsedTax;
+                        taxRate = FinanceMath.RoundTaxRate(parsedTax);
                     }
                     else if (!isVoided)
                     {

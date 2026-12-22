@@ -51,6 +51,11 @@ public sealed class AccountingFlatExcelExporter : IAccountingFlatExporter
             foreach (PurchaseDetailView item in details)
             {
                 ct.ThrowIfCancellationRequested();
+                object? computedUnitPriceVal = !string.IsNullOrEmpty(item.ComputedUnitPriceExact)
+                    && decimal.TryParse(item.ComputedUnitPriceExact, NumberStyles.Number, CultureInfo.InvariantCulture, out decimal parsedUp)
+                    ? FinanceMath.RoundMetric(parsedUp)
+                    : null;
+
                 yield return new Dictionary<string, object?>
                 {
                     ["单号"] = item.DocNo,
@@ -71,11 +76,11 @@ public sealed class AccountingFlatExcelExporter : IAccountingFlatExporter
                     ["送货重量-图纸重量"] = item.UnitWeightDeviation,
                     ["超重封顶"] = item.IsOverweightCapped ? "是" : "否",
                     ["适用公斤/固定价"] = item.AppliedUnitPrice,
-                    ["含税单价(全精度)"] = item.ComputedUnitPriceExact ?? string.Empty,
-                    ["金额(非税/4位)"] = item.NetAmount,
+                    ["含税单价(2位)"] = computedUnitPriceVal,
+                    ["金额(非税/2位)"] = item.NetAmount,
                     ["税率"] = item.AppliedTaxRate,
-                    ["税额(4位)"] = item.TaxAmount,
-                    ["价税合计(4位)"] = item.GrossAmount,
+                    ["税额(2位)"] = item.TaxAmount,
+                    ["价税合计(2位)"] = item.GrossAmount,
                     ["核算状态"] = item.CalcStatusDisplay
                 };
             }
@@ -98,11 +103,11 @@ public sealed class AccountingFlatExcelExporter : IAccountingFlatExporter
                 ["送货重量-图纸重量"] = null,
                 ["超重封顶"] = string.Empty,
                 ["适用公斤/固定价"] = null,
-                ["含税单价(全精度)"] = string.Empty,
-                ["金额(非税/4位)"] = totals.TotalNetAmount,
+                ["含税单价(2位)"] = null,
+                ["金额(非税/2位)"] = totals.TotalNetAmount,
                 ["税率"] = null,
-                ["税额(4位)"] = totals.TotalTaxAmount,
-                ["价税合计(4位)"] = totals.TotalGrossAmount,
+                ["税额(2位)"] = totals.TotalTaxAmount,
+                ["价税合计(2位)"] = totals.TotalGrossAmount,
                 ["核算状态"] = string.Empty
             };
         }
@@ -116,7 +121,17 @@ public sealed class AccountingFlatExcelExporter : IAccountingFlatExporter
                 {
                     Format = ExcelCellHelper.ExcelDateNumberFormat,
                     Width = 13
-                }
+                },
+                new DynamicExcelColumn("数量") { Format = "0.##" },
+                new DynamicExcelColumn("送货重量(kg)") { Format = "0.##" },
+                new DynamicExcelColumn("图纸重量(kg)") { Format = "0.##" },
+                new DynamicExcelColumn("送货重量-图纸重量") { Format = "0.##" },
+                new DynamicExcelColumn("适用公斤/固定价") { Format = "0.##" },
+                new DynamicExcelColumn("含税单价(2位)") { Format = "0.##" },
+                new DynamicExcelColumn("金额(非税/2位)") { Format = "#,##0.00" },
+                new DynamicExcelColumn("税率") { Format = "0.##%" },
+                new DynamicExcelColumn("税额(2位)") { Format = "#,##0.00" },
+                new DynamicExcelColumn("价税合计(2位)") { Format = "#,##0.00" }
             ]
         };
 
@@ -139,8 +154,8 @@ public sealed class AccountingFlatExcelExporter : IAccountingFlatExporter
             "单号", "单据日期", "供应商", "发票号", "仓库名称",
             "货品名称", "规格(图号)", "单位", "数量", "引用单号", "匹配年月",
             "送货重量(kg)", "图纸重量(kg)", "送货重量-图纸重量", "超重封顶",
-            "适用公斤/固定价", "含税单价(全精度)", "金额(非税/4位)",
-            "税率", "税额(4位)", "价税合计(4位)", "核算状态"
+            "适用公斤/固定价", "含税单价(2位)", "金额(非税/2位)",
+            "税率", "税额(2位)", "价税合计(2位)", "核算状态"
         ];
 
         for (int c = 0; c < headers.Length; c++)
@@ -176,37 +191,37 @@ public sealed class AccountingFlatExcelExporter : IAccountingFlatExporter
             SetText(ws.Cell(row, 6), item.MaterialName);
             SetText(ws.Cell(row, 7), item.Spec);
             SetText(ws.Cell(row, 8), item.Unit);
-            SetNum(ws.Cell(row, 9), item.Quantity, "0.######");
+            SetNum(ws.Cell(row, 9), item.Quantity, "0.##");
             ExcelNumericColumnPalette.ApplyDataCell(ws.Cell(row, 9), ExcelNumericMetric.Quantity);
             SetText(ws.Cell(row, 10), item.RefDocNo);
             SetText(ws.Cell(row, 11), item.RefYearMonth ?? string.Empty);
 
-            if (item.DeliveryWeight.HasValue) SetNum(ws.Cell(row, 12), item.DeliveryWeight.Value, "0.######");
+            if (item.DeliveryWeight.HasValue) SetNum(ws.Cell(row, 12), item.DeliveryWeight.Value, "0.##");
             ExcelNumericColumnPalette.ApplyDataCell(ws.Cell(row, 12), ExcelNumericMetric.Weight);
-            if (item.AppliedDrawingWeight.HasValue) SetNum(ws.Cell(row, 13), item.AppliedDrawingWeight.Value, "0.######");
+            if (item.AppliedDrawingWeight.HasValue) SetNum(ws.Cell(row, 13), item.AppliedDrawingWeight.Value, "0.##");
             ExcelNumericColumnPalette.ApplyDataCell(ws.Cell(row, 13), ExcelNumericMetric.Weight);
-            if (item.UnitWeightDeviation.HasValue) SetNum(ws.Cell(row, 14), item.UnitWeightDeviation.Value, "0.######");
+            if (item.UnitWeightDeviation.HasValue) SetNum(ws.Cell(row, 14), item.UnitWeightDeviation.Value, "0.##");
             ExcelNumericColumnPalette.ApplyDataCell(ws.Cell(row, 14), ExcelNumericMetric.WeightDeviation);
 
             ws.Cell(row, 15).Value = item.IsOverweightCapped ? "是" : "否";
             ws.Cell(row, 15).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
 
-            if (item.AppliedUnitPrice.HasValue) SetNum(ws.Cell(row, 16), item.AppliedUnitPrice.Value, "0.######");
+            if (item.AppliedUnitPrice.HasValue) SetNum(ws.Cell(row, 16), item.AppliedUnitPrice.Value, "0.##");
             ExcelNumericColumnPalette.ApplyDataCell(ws.Cell(row, 16), ExcelNumericMetric.BasePrice);
             if (!string.IsNullOrEmpty(item.ComputedUnitPriceExact)
                 && decimal.TryParse(item.ComputedUnitPriceExact, System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out decimal exactUp))
             {
-                SetNum(ws.Cell(row, 17), exactUp, "0.########");
+                SetNum(ws.Cell(row, 17), exactUp, "0.##");
             }
             ExcelNumericColumnPalette.ApplyDataCell(ws.Cell(row, 17), ExcelNumericMetric.UnitPrice);
 
-            if (item.NetAmount.HasValue) SetNum(ws.Cell(row, 18), item.NetAmount.Value, "#,##0.0000");
+            if (item.NetAmount.HasValue) SetNum(ws.Cell(row, 18), item.NetAmount.Value, "#,##0.00");
             ExcelNumericColumnPalette.ApplyDataCell(ws.Cell(row, 18), ExcelNumericMetric.NetAmount);
             if (item.AppliedTaxRate.HasValue) SetNum(ws.Cell(row, 19), item.AppliedTaxRate.Value, "0.##%");
             ExcelNumericColumnPalette.ApplyDataCell(ws.Cell(row, 19), ExcelNumericMetric.TaxRate);
-            if (item.TaxAmount.HasValue) SetNum(ws.Cell(row, 20), item.TaxAmount.Value, "#,##0.0000");
+            if (item.TaxAmount.HasValue) SetNum(ws.Cell(row, 20), item.TaxAmount.Value, "#,##0.00");
             ExcelNumericColumnPalette.ApplyDataCell(ws.Cell(row, 20), ExcelNumericMetric.TaxAmount);
-            if (item.GrossAmount.HasValue) SetNum(ws.Cell(row, 21), item.GrossAmount.Value, "#,##0.0000");
+            if (item.GrossAmount.HasValue) SetNum(ws.Cell(row, 21), item.GrossAmount.Value, "#,##0.00");
             ExcelNumericColumnPalette.ApplyDataCell(ws.Cell(row, 21), ExcelNumericMetric.GrossAmount);
 
             SetText(ws.Cell(row, 22), item.CalcStatusDisplay);
@@ -219,13 +234,13 @@ public sealed class AccountingFlatExcelExporter : IAccountingFlatExporter
 
         ws.Cell(row, 1).Value = "合计";
         ws.Cell(row, 1).Style.Font.Bold = true;
-        SetNum(ws.Cell(row, 9), totals.TotalQuantity, "0.######");
+        SetNum(ws.Cell(row, 9), totals.TotalQuantity, "0.##");
         ExcelNumericColumnPalette.ApplyTotalCell(ws.Cell(row, 9), ExcelNumericMetric.Quantity);
-        SetNum(ws.Cell(row, 18), totals.TotalNetAmount, "#,##0.0000");
+        SetNum(ws.Cell(row, 18), totals.TotalNetAmount, "#,##0.00");
         ExcelNumericColumnPalette.ApplyTotalCell(ws.Cell(row, 18), ExcelNumericMetric.NetAmount);
-        SetNum(ws.Cell(row, 20), totals.TotalTaxAmount, "#,##0.0000");
+        SetNum(ws.Cell(row, 20), totals.TotalTaxAmount, "#,##0.00");
         ExcelNumericColumnPalette.ApplyTotalCell(ws.Cell(row, 20), ExcelNumericMetric.TaxAmount);
-        SetNum(ws.Cell(row, 21), totals.TotalGrossAmount, "#,##0.0000");
+        SetNum(ws.Cell(row, 21), totals.TotalGrossAmount, "#,##0.00");
         ExcelNumericColumnPalette.ApplyTotalCell(ws.Cell(row, 21), ExcelNumericMetric.GrossAmount);
 
         IXLRange fullRange = ws.Range(1, 1, row, headers.Length);

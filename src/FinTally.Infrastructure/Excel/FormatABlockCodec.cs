@@ -9,7 +9,7 @@ namespace FinTally.Infrastructure.Excel;
 /// 标准采购开单（原格式 A）统一单据区块编解码器。
 /// 导出：无论单张还是多张单号，严格输出「采购开单标题 + 2行元信息表头 + 15列明细（含税率）+ 合计行」，
 ///       列序按「含税单价 / 金额 / 税率 / 税额 / 价税合计」对齐发票核验习惯，
-///       多张单号在同 Sheet 内依次纵向拼接（空 2 行分隔），所有金额（含单据头与合计行）统一保留 4 位小数。
+///       多张单号在同 Sheet 内依次纵向拼接（空 2 行分隔），所有金额（含单据头与合计行）与度量字段统一保留 2 位小数。
 /// 解析：支持读取供应商回传的单/多单据 15 列标准采购开单文件（强校验必填「税率」列），供供应商对账直接复用。
 /// </summary>
 public sealed class FormatABlockCodec : IFormatAExcelCodec
@@ -36,7 +36,7 @@ public sealed class FormatABlockCodec : IFormatAExcelCodec
     ];
 
     // 标准采购开单 15 列基础最小列宽与自适应上限：
-    // 兼顾表头文字、典型长字段（仓库/货品/规格/引用单号）、8位小数含税单价、税率、4位小数千分位大金额及单据头合并区（供应商/发票号）
+    // 兼顾表头文字、典型长字段（仓库/货品/规格/引用单号）、2位小数含税单价、税率、2位小数千分位大金额及单据头合并区（供应商/发票号）
     private static readonly double[] MinColumnWidths =
     [
         14, // 1(A)  仓库名称（兼单据头「单据类型」）
@@ -44,11 +44,11 @@ public sealed class FormatABlockCodec : IFormatAExcelCodec
         24, // 3(C)  规格（图号）
         8,  // 4(D)  单位
         12, // 5(E)  数量（兼单据头「单号」「供应商」）
-        15, // 6(F)  含税单价 (0.########)
-        17, // 7(G)  金额 (非税 #,##0.0000)
+        15, // 6(F)  含税单价 (0.##)
+        17, // 7(G)  金额 (非税 #,##0.00)
         10, // 8(H)  税率 (0.##%)
-        15, // 9(I)  税额 (#,##0.0000)
-        18, // 10(J) 价税合计 (#,##0.0000 兼单据头「发票号」「价税合计」)
+        15, // 9(I)  税额 (#,##0.00)
+        18, // 10(J) 价税合计 (#,##0.00 兼单据头「发票号」「价税合计」)
         21, // 11(K) 引用单号 (PV-YYYY-MM-NNNNN)
         13, // 12(L) 送货重量
         13, // 13(M) 图纸重量
@@ -96,10 +96,10 @@ public sealed class FormatABlockCodec : IFormatAExcelCodec
             ct.ThrowIfCancellationRequested();
 
             bool hasAnyCalculated = voucher.Items.Any(i => i.GrossAmount.HasValue);
-            decimal totalQty = voucher.Items.Sum(i => i.Quantity);
-            decimal totalNet = hasAnyCalculated ? FinanceMath.RoundAmount(voucher.Items.Sum(i => i.NetAmount ?? 0m)) : 0m;
-            decimal totalTax = hasAnyCalculated ? FinanceMath.RoundAmount(voucher.Items.Sum(i => i.TaxAmount ?? 0m)) : 0m;
-            decimal totalGross = hasAnyCalculated ? FinanceMath.RoundAmount(voucher.Items.Sum(i => i.GrossAmount ?? 0m)) : 0m;
+            decimal totalQty = FinanceMath.RoundMetric(voucher.Items.Sum(i => FinanceMath.RoundMetric(i.Quantity)));
+            decimal totalNet = hasAnyCalculated ? FinanceMath.RoundAmount(voucher.Items.Sum(i => i.NetAmount.HasValue ? FinanceMath.RoundAmount(i.NetAmount.Value) : 0m)) : 0m;
+            decimal totalTax = hasAnyCalculated ? FinanceMath.RoundAmount(voucher.Items.Sum(i => i.TaxAmount.HasValue ? FinanceMath.RoundAmount(i.TaxAmount.Value) : 0m)) : 0m;
+            decimal totalGross = hasAnyCalculated ? FinanceMath.RoundAmount(voucher.Items.Sum(i => i.GrossAmount.HasValue ? FinanceMath.RoundAmount(i.GrossAmount.Value) : 0m)) : 0m;
 
             // 第 1 行：采购开单标题（合并 A..O）
             IXLRange titleRange = ws.Range(row, 1, row, TotalColumns);
@@ -130,7 +130,7 @@ public sealed class FormatABlockCodec : IFormatAExcelCodec
             ws.Row(row).Height = 20;
             row++;
 
-            // 第 3 行：单据类型 (A, B..D) / 供应商 (E, F..I) / 价税合计 (J, K..O，4位小数，J 列对齐下方明细价税合计)
+            // 第 3 行：单据类型 (A, B..D) / 供应商 (E, F..I) / 价税合计 (J, K..O，2位小数，J 列对齐下方明细价税合计)
             ws.Cell(row, 1).Value = "单据类型";
             ws.Range(row, 2, row, 4).Merge();
             SetTextCell(ws.Cell(row, 2), voucher.DocType ?? string.Empty);
@@ -144,7 +144,7 @@ public sealed class FormatABlockCodec : IFormatAExcelCodec
             if (hasAnyCalculated)
             {
                 ws.Cell(row, 11).Value = totalGross;
-                ws.Cell(row, 11).Style.NumberFormat.Format = "#,##0.0000";
+                ws.Cell(row, 11).Style.NumberFormat.Format = "#,##0.00";
                 ws.Cell(row, 11).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
                 ws.Cell(row, 11).Style.Font.Bold = true;
             }
@@ -192,36 +192,36 @@ public sealed class FormatABlockCodec : IFormatAExcelCodec
                 SetTextCell(ws.Cell(row, 4), item.Unit);
                 ws.Cell(row, 4).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
 
-                SetNumberCell(ws.Cell(row, 5), item.Quantity, "0.######");
+                SetNumberCell(ws.Cell(row, 5), FinanceMath.RoundMetric(item.Quantity), "0.##");
                 ExcelNumericColumnPalette.ApplyDataCell(ws.Cell(row, 5), ExcelNumericMetric.Quantity);
 
                 if (item.TaxInclusiveUnitPrice.HasValue)
                 {
-                    SetNumberCell(ws.Cell(row, 6), item.TaxInclusiveUnitPrice.Value, "0.########");
+                    SetNumberCell(ws.Cell(row, 6), FinanceMath.RoundMetric(item.TaxInclusiveUnitPrice.Value), "0.##");
                 }
                 ExcelNumericColumnPalette.ApplyDataCell(ws.Cell(row, 6), ExcelNumericMetric.UnitPrice);
 
                 if (item.NetAmount.HasValue)
                 {
-                    SetNumberCell(ws.Cell(row, 7), item.NetAmount.Value, "#,##0.0000");
+                    SetNumberCell(ws.Cell(row, 7), FinanceMath.RoundAmount(item.NetAmount.Value), "#,##0.00");
                 }
                 ExcelNumericColumnPalette.ApplyDataCell(ws.Cell(row, 7), ExcelNumericMetric.NetAmount);
 
                 if (item.TaxRate.HasValue)
                 {
-                    SetNumberCell(ws.Cell(row, 8), item.TaxRate.Value, "0.##%");
+                    SetNumberCell(ws.Cell(row, 8), FinanceMath.RoundTaxRate(item.TaxRate.Value), "0.##%");
                 }
                 ExcelNumericColumnPalette.ApplyDataCell(ws.Cell(row, 8), ExcelNumericMetric.TaxRate);
 
                 if (item.TaxAmount.HasValue)
                 {
-                    SetNumberCell(ws.Cell(row, 9), item.TaxAmount.Value, "#,##0.0000");
+                    SetNumberCell(ws.Cell(row, 9), FinanceMath.RoundAmount(item.TaxAmount.Value), "#,##0.00");
                 }
                 ExcelNumericColumnPalette.ApplyDataCell(ws.Cell(row, 9), ExcelNumericMetric.TaxAmount);
 
                 if (item.GrossAmount.HasValue)
                 {
-                    SetNumberCell(ws.Cell(row, 10), item.GrossAmount.Value, "#,##0.0000");
+                    SetNumberCell(ws.Cell(row, 10), FinanceMath.RoundAmount(item.GrossAmount.Value), "#,##0.00");
                 }
                 ExcelNumericColumnPalette.ApplyDataCell(ws.Cell(row, 10), ExcelNumericMetric.GrossAmount);
 
@@ -229,25 +229,25 @@ public sealed class FormatABlockCodec : IFormatAExcelCodec
 
                 if (item.DeliveryWeight.HasValue)
                 {
-                    SetNumberCell(ws.Cell(row, 12), item.DeliveryWeight.Value, "0.######");
+                    SetNumberCell(ws.Cell(row, 12), FinanceMath.RoundMetric(item.DeliveryWeight.Value), "0.##");
                 }
                 ExcelNumericColumnPalette.ApplyDataCell(ws.Cell(row, 12), ExcelNumericMetric.Weight);
 
                 if (item.DrawingWeight.HasValue)
                 {
-                    SetNumberCell(ws.Cell(row, 13), item.DrawingWeight.Value, "0.######");
+                    SetNumberCell(ws.Cell(row, 13), FinanceMath.RoundMetric(item.DrawingWeight.Value), "0.##");
                 }
                 ExcelNumericColumnPalette.ApplyDataCell(ws.Cell(row, 13), ExcelNumericMetric.Weight);
 
                 if (item.PricePerKg.HasValue)
                 {
-                    SetNumberCell(ws.Cell(row, 14), item.PricePerKg.Value, "0.######");
+                    SetNumberCell(ws.Cell(row, 14), FinanceMath.RoundMetric(item.PricePerKg.Value), "0.##");
                 }
                 ExcelNumericColumnPalette.ApplyDataCell(ws.Cell(row, 14), ExcelNumericMetric.BasePrice);
 
                 if (item.UnitWeightDeviation.HasValue)
                 {
-                    SetNumberCell(ws.Cell(row, 15), item.UnitWeightDeviation.Value, "0.######");
+                    SetNumberCell(ws.Cell(row, 15), FinanceMath.RoundMetric(item.UnitWeightDeviation.Value), "0.##");
                 }
                 ExcelNumericColumnPalette.ApplyDataCell(ws.Cell(row, 15), ExcelNumericMetric.WeightDeviation);
 
@@ -260,7 +260,7 @@ public sealed class FormatABlockCodec : IFormatAExcelCodec
                 ApplyThinBorders(ws.Range(dataStartRow, 1, row - 1, TotalColumns));
             }
 
-            // 区块合计行（全部金额统一保留 4 位小数）
+            // 区块合计行（全部金额与数量统一保留 2 位小数）
             IXLRange totalRange = ws.Range(row, 1, row, TotalColumns);
             totalRange.Style.Fill.BackgroundColor = XLColor.FromHtml("#FAFAFA");
 
@@ -268,18 +268,18 @@ public sealed class FormatABlockCodec : IFormatAExcelCodec
             ws.Cell(row, 1).Style.Font.Bold = true;
             ws.Cell(row, 1).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
 
-            SetNumberCell(ws.Cell(row, 5), totalQty, "0.######");
+            SetNumberCell(ws.Cell(row, 5), totalQty, "0.##");
             ExcelNumericColumnPalette.ApplyTotalCell(ws.Cell(row, 5), ExcelNumericMetric.Quantity);
 
             if (hasAnyCalculated)
             {
-                SetNumberCell(ws.Cell(row, 7), totalNet, "#,##0.0000");
+                SetNumberCell(ws.Cell(row, 7), totalNet, "#,##0.00");
                 ExcelNumericColumnPalette.ApplyTotalCell(ws.Cell(row, 7), ExcelNumericMetric.NetAmount);
 
-                SetNumberCell(ws.Cell(row, 9), totalTax, "#,##0.0000");
+                SetNumberCell(ws.Cell(row, 9), totalTax, "#,##0.00");
                 ExcelNumericColumnPalette.ApplyTotalCell(ws.Cell(row, 9), ExcelNumericMetric.TaxAmount);
 
-                SetNumberCell(ws.Cell(row, 10), totalGross, "#,##0.0000");
+                SetNumberCell(ws.Cell(row, 10), totalGross, "#,##0.00");
                 ExcelNumericColumnPalette.ApplyTotalCell(ws.Cell(row, 10), ExcelNumericMetric.GrossAmount);
             }
 
@@ -510,12 +510,16 @@ public sealed class FormatABlockCodec : IFormatAExcelCodec
             return null;
         }
 
-        // P1-6：严格检查数量单元格解析结果，拒绝静默置 0
+        // P1-6：严格检查数量单元格解析结果，拒绝静默置 0；超过 2 位小数一律四舍五入
         IXLCell qtyCell = ws.Cell(row, map.QuantityCol);
         if (!ExcelCellHelper.TryReadDecimal(qtyCell, out decimal qty))
         {
             string rawQty = ExcelCellHelper.ReadText(qtyCell);
             warnings.Add($"标准采购开单第 {row} 行（{matName} / {spec}）数量单元格为空或格式非法：「{rawQty}」，已按 0 读取，请核实源表！");
+        }
+        else
+        {
+            qty = FinanceMath.RoundMetric(qty);
         }
 
         decimal? taxRate = null;
@@ -526,7 +530,7 @@ public sealed class FormatABlockCodec : IFormatAExcelCodec
             {
                 if (ExcelCellHelper.TryReadTaxRate(taxRateCell, out decimal parsedRate))
                 {
-                    taxRate = parsedRate;
+                    taxRate = FinanceMath.RoundTaxRate(parsedRate);
                 }
                 else
                 {
@@ -543,16 +547,16 @@ public sealed class FormatABlockCodec : IFormatAExcelCodec
             Spec: spec,
             Unit: map.UnitCol > 0 ? DefaultIfEmpty(ExcelCellHelper.ReadText(ws.Cell(row, map.UnitCol)), "件") : "件",
             Quantity: qty,
-            TaxInclusiveUnitPrice: ReadOptionalDecimal(ws, row, map.UnitPriceCol),
-            NetAmount: ReadOptionalDecimal(ws, row, map.NetCol),
+            TaxInclusiveUnitPrice: ReadOptionalRoundedMetric(ws, row, map.UnitPriceCol),
+            NetAmount: ReadOptionalRoundedAmount(ws, row, map.NetCol),
             TaxRate: taxRate,
-            TaxAmount: ReadOptionalDecimal(ws, row, map.TaxCol),
-            GrossAmount: ReadOptionalDecimal(ws, row, map.GrossCol),
+            TaxAmount: ReadOptionalRoundedAmount(ws, row, map.TaxCol),
+            GrossAmount: ReadOptionalRoundedAmount(ws, row, map.GrossCol),
             RefDocNo: map.RefDocCol > 0 ? TextNormalizer.NormalizeDisplay(ExcelCellHelper.ReadText(ws.Cell(row, map.RefDocCol))) : string.Empty,
-            DeliveryWeight: ReadOptionalDecimal(ws, row, map.DeliveryWeightCol),
-            DrawingWeight: ReadOptionalDecimal(ws, row, map.DrawingWeightCol),
-            PricePerKg: ReadOptionalDecimal(ws, row, map.PricePerKgCol),
-            UnitWeightDeviation: ReadOptionalDecimal(ws, row, map.DeviationCol));
+            DeliveryWeight: ReadOptionalRoundedMetric(ws, row, map.DeliveryWeightCol),
+            DrawingWeight: ReadOptionalRoundedMetric(ws, row, map.DrawingWeightCol),
+            PricePerKg: ReadOptionalRoundedMetric(ws, row, map.PricePerKgCol),
+            UnitWeightDeviation: ReadOptionalRoundedMetric(ws, row, map.DeviationCol));
     }
 
     private static void FinalizeFormatAVoucher(
@@ -571,7 +575,7 @@ public sealed class FormatABlockCodec : IFormatAExcelCodec
             if (sumGross != builder.DeclaredGrossTotal.Value)
             {
                 warnings.Add(
-                    $"标准采购开单 {builder.DocNo} 表头价税合计（{FinanceMath.FormatAmount4(builder.DeclaredGrossTotal.Value)}）与明细之和（{FinanceMath.FormatAmount4(sumGross)}）不一致。");
+                    $"标准采购开单 {builder.DocNo} 表头价税合计（{FinanceMath.FormatAmount2(builder.DeclaredGrossTotal.Value)}）与明细之和（{FinanceMath.FormatAmount2(sumGross)}）不一致。");
             }
         }
 
@@ -585,10 +589,20 @@ public sealed class FormatABlockCodec : IFormatAExcelCodec
             builder.Items));
     }
 
-    private static decimal? ReadOptionalDecimal(IXLWorksheet ws, int row, int col)
+    private static decimal? ReadOptionalRoundedAmount(IXLWorksheet ws, int row, int col)
     {
         if (col <= 0) return null;
-        return ExcelCellHelper.TryReadDecimal(ws.Cell(row, col), out decimal val) ? val : null;
+        return ExcelCellHelper.TryReadDecimal(ws.Cell(row, col), out decimal val)
+            ? FinanceMath.RoundAmount(val)
+            : null;
+    }
+
+    private static decimal? ReadOptionalRoundedMetric(IXLWorksheet ws, int row, int col)
+    {
+        if (col <= 0) return null;
+        return ExcelCellHelper.TryReadDecimal(ws.Cell(row, col), out decimal val)
+            ? FinanceMath.RoundMetric(val)
+            : null;
     }
 
     private static string? NullIfEmpty(string value) =>

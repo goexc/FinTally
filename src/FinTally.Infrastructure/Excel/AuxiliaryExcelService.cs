@@ -62,9 +62,14 @@ public sealed class AuxiliaryExcelService : IImportIssuesExporter, IDeliveryWeig
                 ws.Cell(r, 5).Value = item.SupplierResolvedName;
                 ws.Cell(r, 6).Value = item.MaterialName;
                 ws.Cell(r, 7).Value = item.Spec;
-                ws.Cell(r, 8).Value = item.Quantity;
+                ws.Cell(r, 8).Value = FinanceMath.RoundMetric(item.Quantity);
+                ws.Cell(r, 8).Style.NumberFormat.Format = "0.##";
                 ExcelNumericColumnPalette.ApplyDataCell(ws.Cell(r, 8), ExcelNumericMetric.Quantity);
-                if (item.DeliveryWeight.HasValue) ws.Cell(r, 9).Value = item.DeliveryWeight.Value;
+                if (item.DeliveryWeight.HasValue)
+                {
+                    ws.Cell(r, 9).Value = FinanceMath.RoundMetric(item.DeliveryWeight.Value);
+                    ws.Cell(r, 9).Style.NumberFormat.Format = "0.##";
+                }
                 ExcelNumericColumnPalette.ApplyDataCell(ws.Cell(r, 9), ExcelNumericMetric.Weight);
                 ws.Cell(r, 10).Value = item.Remark ?? string.Empty;
                 ws.Cell(r, 11).Value = item.InferredPricingMode switch
@@ -75,8 +80,13 @@ public sealed class AuxiliaryExcelService : IImportIssuesExporter, IDeliveryWeig
                 };
                 if (item.ExistingSnapshot is not null)
                 {
-                    ws.Cell(r, 12).Value = item.ExistingSnapshot.Quantity;
-                    if (item.ExistingSnapshot.DeliveryWeight.HasValue) ws.Cell(r, 13).Value = item.ExistingSnapshot.DeliveryWeight.Value;
+                    ws.Cell(r, 12).Value = FinanceMath.RoundMetric(item.ExistingSnapshot.Quantity);
+                    ws.Cell(r, 12).Style.NumberFormat.Format = "0.##";
+                    if (item.ExistingSnapshot.DeliveryWeight.HasValue)
+                    {
+                        ws.Cell(r, 13).Value = FinanceMath.RoundMetric(item.ExistingSnapshot.DeliveryWeight.Value);
+                        ws.Cell(r, 13).Style.NumberFormat.Format = "0.##";
+                    }
                 }
                 ExcelNumericColumnPalette.ApplyDataCell(ws.Cell(r, 12), ExcelNumericMetric.Quantity);
                 ExcelNumericColumnPalette.ApplyDataCell(ws.Cell(r, 13), ExcelNumericMetric.Weight);
@@ -129,9 +139,14 @@ public sealed class AuxiliaryExcelService : IImportIssuesExporter, IDeliveryWeig
                 ws1.Cell(r1, 2).Value = row.SupplierRawName;
                 ws1.Cell(r1, 3).Value = row.MaterialName;
                 ws1.Cell(r1, 4).Value = row.RawSpecText;
-                ws1.Cell(r1, 5).Value = row.DrawingWeight;
+                ws1.Cell(r1, 5).Value = FinanceMath.RoundMetric(row.DrawingWeight);
+                ws1.Cell(r1, 5).Style.NumberFormat.Format = "0.##";
                 ExcelNumericColumnPalette.ApplyDataCell(ws1.Cell(r1, 5), ExcelNumericMetric.Weight);
-                if (row.UnitPrice.HasValue) ws1.Cell(r1, 6).Value = row.UnitPrice.Value;
+                if (row.UnitPrice.HasValue)
+                {
+                    ws1.Cell(r1, 6).Value = FinanceMath.RoundMetric(row.UnitPrice.Value);
+                    ws1.Cell(r1, 6).Style.NumberFormat.Format = "0.##";
+                }
                 ExcelNumericColumnPalette.ApplyDataCell(ws1.Cell(r1, 6), ExcelNumericMetric.BasePrice);
                 if (row.TaxRate.HasValue) ws1.Cell(r1, 7).Value = row.TaxRate.Value;
                 ExcelNumericColumnPalette.ApplyDataCell(ws1.Cell(r1, 7), ExcelNumericMetric.TaxRate);
@@ -249,7 +264,7 @@ public sealed class AuxiliaryExcelService : IImportIssuesExporter, IDeliveryWeig
 
                     if (!string.IsNullOrWhiteSpace(key))
                     {
-                        rows.Add(new ParsedWeightPatchRow(r, key, weight));
+                        rows.Add(new ParsedWeightPatchRow(r, key, FinanceMath.RoundMetric(weight)));
                     }
                 }
 

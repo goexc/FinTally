@@ -110,7 +110,7 @@ public sealed class ThirdPartyVoucherBlockParser : IThirdPartyPurchaseParser
                             if (colMap.QuantityCol > 0
                                 && ExcelCellHelper.TryReadDecimal(ws.Cell(r, colMap.QuantityCol), out decimal declaredQty))
                             {
-                                current.DeclaredTotalQuantity = declaredQty;
+                                current.DeclaredTotalQuantity = FinanceMath.RoundMetric(declaredQty);
                             }
 
                             state = ParserState.ParsingFooter;
@@ -381,6 +381,14 @@ public sealed class ThirdPartyVoucherBlockParser : IThirdPartyPurchaseParser
         {
             errors.Add("数量不能为 0");
         }
+        else
+        {
+            qty = FinanceMath.RoundMetric(qty);
+            if (qty == 0m)
+            {
+                errors.Add("数量保留 2 位小数后不能为 0");
+            }
+        }
 
         decimal? deliveryWeight = null;
         if (map.DeliveryWeightCol > 0)
@@ -396,7 +404,7 @@ public sealed class ThirdPartyVoucherBlockParser : IThirdPartyPurchaseParser
                     }
                     else
                     {
-                        deliveryWeight = w;
+                        deliveryWeight = FinanceMath.RoundMetric(w);
                     }
                 }
                 else
@@ -420,7 +428,7 @@ public sealed class ThirdPartyVoucherBlockParser : IThirdPartyPurchaseParser
             }
             else if (remarkParsed.ExtractedWeightKg.HasValue && deliveryWeight.Value != remarkParsed.ExtractedWeightKg.Value)
             {
-                remarkWarning = $"备注单重（{FinanceMath.FormatExact(remarkParsed.ExtractedWeightKg.Value)} kg）与「送货重量」列（{FinanceMath.FormatExact(deliveryWeight.Value)} kg）不一致，已优先采用送货重量列，请核对。";
+                remarkWarning = $"备注单重（{FinanceMath.FormatMetric(remarkParsed.ExtractedWeightKg.Value)} kg）与「送货重量」列（{FinanceMath.FormatMetric(deliveryWeight.Value)} kg）不一致，已优先采用送货重量列，请核对。";
             }
 
             if (!string.IsNullOrWhiteSpace(remarkParsed.WarningMessage))
@@ -485,11 +493,11 @@ public sealed class ThirdPartyVoucherBlockParser : IThirdPartyPurchaseParser
 
         if (builder.DeclaredTotalQuantity.HasValue)
         {
-            decimal actualSum = builder.Items.Where(i => i.ValidationError is null).Sum(i => i.Quantity);
+            decimal actualSum = FinanceMath.RoundMetric(builder.Items.Where(i => i.ValidationError is null).Sum(i => i.Quantity));
             if (actualSum != builder.DeclaredTotalQuantity.Value)
             {
                 builder.Warnings.Add(
-                    $"单据 {builder.DocNo} 明细数量合计（{FinanceMath.FormatExact(actualSum)}）与源表「合计」行（{FinanceMath.FormatExact(builder.DeclaredTotalQuantity.Value)}）不一致，请复核！");
+                    $"单据 {builder.DocNo} 明细数量合计（{FinanceMath.FormatMetric(actualSum)}）与源表「合计」行（{FinanceMath.FormatMetric(builder.DeclaredTotalQuantity.Value)}）不一致，请复核！");
             }
         }
 
