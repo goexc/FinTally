@@ -24,8 +24,22 @@
                 </StackPanel>
 
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" IsEnabled="{Binding IsNotBusy}">
-                    <ui:Button Content="刷新统计" Command="{Binding RefreshCommand}" Margin="0,0,8,0" />
-                    <ui:Button Content="立即创建热备份" Appearance="Primary" Command="{Binding CreateBackupNowCommand}" />
+                    <ui:Button Content="刷新统计" Command="{Binding RefreshCommand}" />
+                    <ui:Button Content="立即创建热备份"
+                               Appearance="Primary"
+                               Command="{Binding CreateBackupNowCommand}"
+                               Margin="8,0,0,0">
+                        <ui:Button.Style>
+                            <Style TargetType="ui:Button" BasedOn="{StaticResource {x:Type ui:Button}}">
+                                <Setter Property="Visibility" Value="Visible" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding ShowQuickBackupButton}" Value="False">
+                                        <Setter Property="Visibility" Value="Collapsed" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </ui:Button.Style>
+                    </ui:Button>
                 </StackPanel>
             </DockPanel>
 
@@ -46,7 +60,18 @@
                                Content="前往设置与迁移"
                                Command="{Binding GoToStorageSettingsCommand}"
                                VerticalAlignment="Center"
-                               Margin="10,0,0,0" />
+                               Margin="10,0,0,0">
+                        <ui:Button.Style>
+                            <Style TargetType="ui:Button" BasedOn="{StaticResource {x:Type ui:Button}}">
+                                <Setter Property="Visibility" Value="Visible" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding ShowStorageSettingsNavigation}" Value="False">
+                                        <Setter Property="Visibility" Value="Collapsed" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </ui:Button.Style>
+                    </ui:Button>
                     <TextBlock Text="{Binding SystemDriveWarningText}"
                                Foreground="#92400E"
                                FontSize="12"

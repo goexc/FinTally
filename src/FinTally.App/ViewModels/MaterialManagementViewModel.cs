@@ -425,7 +425,9 @@ public sealed partial class MaterialManagementViewModel : ObservableObject, IRec
 
             long editedMaterialId = SelectedRule.MaterialId;
             await _materialImportService.UpdatePriceRuleAsync(req);
-            StatusMessage = $"已更新规则 #{SelectedRule.RuleId}（{SelectedRule.SpecCode}），可前往财务核算中心执行重算。";
+            StatusMessage = AppEditionPolicy.IsModuleEnabled("accounting")
+                ? $"已更新规则 #{SelectedRule.RuleId}（{SelectedRule.SpecCode}），可前往财务核算中心执行重算。"
+                : $"已更新规则 #{SelectedRule.RuleId}（{SelectedRule.SpecCode}）。";
             await QueryRulesInternalAsync();
             WeakReferenceMessenger.Default.Send(new MaterialPriceRulesChangedMessage(editedMaterialId));
         }

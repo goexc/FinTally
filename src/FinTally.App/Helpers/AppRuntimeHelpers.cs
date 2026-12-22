@@ -55,3 +55,40 @@ public sealed class DeferScope(Action onDispose) : IDisposable
 
     public void Dispose() => Interlocked.Exchange(ref _onDispose, null)?.Invoke();
 }
+
+/// <summary>
+/// 应用发行形态与可见模块白名单策略（由编译符号 FINTALLY_TEST_LITE 统一控制）。
+/// </summary>
+public static class AppEditionPolicy
+{
+#if FINTALLY_TEST_LITE
+    public static bool IsTestLite => true;
+#else
+    public static bool IsTestLite => false;
+#endif
+
+    private static readonly HashSet<string> AllowedModuleKeys = IsTestLite
+        ? new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "dashboard",
+            "purchase",
+            "material"
+        }
+        : new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "dashboard",
+            "purchase",
+            "material",
+            "accounting",
+            "reconcile",
+            "settings",
+            "system"
+        };
+
+    public static bool ShowDashboardQuickBackup => !IsTestLite;
+
+    public static bool AllowTrayAutoStartToggle => !IsTestLite;
+
+    public static bool IsModuleEnabled(string? moduleKey)
+        => !string.IsNullOrWhiteSpace(moduleKey) && AllowedModuleKeys.Contains(moduleKey.Trim());
+}

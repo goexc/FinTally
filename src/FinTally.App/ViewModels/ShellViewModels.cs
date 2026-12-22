@@ -39,6 +39,8 @@ public sealed partial class DashboardViewModel : ObservableObject, IRecipient<Da
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(IsNotBusy))] private bool _isBusy;
 
     public bool IsNotBusy => !IsBusy;
+    public bool ShowQuickBackupButton => AppEditionPolicy.ShowDashboardQuickBackup;
+    public bool ShowStorageSettingsNavigation => AppEditionPolicy.IsModuleEnabled("settings");
 
     public DashboardViewModel(
         SystemOverviewService overviewService,
@@ -50,10 +52,14 @@ public sealed partial class DashboardViewModel : ObservableObject, IRecipient<Da
         StorageLocationInfo loc = storageLocationService.CurrentLocation;
         string driveTag = loc.IsOnSystemDrive ? "系统盘" : "非系统盘 · 独立存放";
         _dataRootDisplay = $"{loc.DataRootDirectory}（{driveTag} · {loc.ModeDisplay}）";
-        _showSystemDriveWarning = loc.IsOnSystemDrive && loc.Mode != StorageLocationMode.PortableDirectory;
-        _systemDriveWarningText = !string.IsNullOrWhiteSpace(loc.RecommendedNonSystemRoot)
-            ? $"当前账套存放于系统盘，重装系统可能导致数据丢失。建议前往「设置与备份」一键迁移至 {loc.RecommendedNonSystemRoot} 并配置外部镜像备份。"
-            : "当前账套存放于系统盘，建议前往「设置与备份」配置移动硬盘/网盘同步镜像备份目录以防重装系统丢数据。";
+        _showSystemDriveWarning = AppEditionPolicy.IsModuleEnabled("settings")
+            && loc.IsOnSystemDrive
+            && loc.Mode != StorageLocationMode.PortableDirectory;
+        _systemDriveWarningText = !_showSystemDriveWarning
+            ? string.Empty
+            : !string.IsNullOrWhiteSpace(loc.RecommendedNonSystemRoot)
+                ? $"当前账套存放于系统盘，重装系统可能导致数据丢失。建议前往「设置与备份」一键迁移至 {loc.RecommendedNonSystemRoot} 并配置外部镜像备份。"
+                : "当前账套存放于系统盘，建议前往「设置与备份」配置移动硬盘/网盘同步镜像备份目录以防重装系统丢数据。";
 
         WeakReferenceMessenger.Default.Register(this);
     }
@@ -61,6 +67,11 @@ public sealed partial class DashboardViewModel : ObservableObject, IRecipient<Da
     [RelayCommand]
     private void GoToStorageSettings()
     {
+        if (!AppEditionPolicy.IsModuleEnabled("settings"))
+        {
+            return;
+        }
+
         WeakReferenceMessenger.Default.Send(new NavigateToModuleMessage("settings"));
     }
 
@@ -104,7 +115,7 @@ public sealed partial class DashboardViewModel : ObservableObject, IRecipient<Da
     [RelayCommand]
     private async Task CreateBackupNowAsync()
     {
-        if (IsBusy) return;
+        if (!AppEditionPolicy.ShowDashboardQuickBackup || IsBusy) return;
         IsBusy = true;
         try
         {
@@ -842,10 +853,12 @@ public sealed partial class MainWindowViewModel
     private readonly DashboardViewModel _dashboardVm;
     private readonly PurchaseManagementViewModel _purchaseVm;
     private readonly MaterialManagementViewModel _materialVm;
+#if !FINTALLY_TEST_LITE
     private readonly AccountingCenterViewModel _accountingVm;
     private readonly ReconciliationWorkbenchViewModel _reconcileVm;
     private readonly SettingsBackupViewModel _settingsVm;
     private readonly SystemManagementViewModel _systemVm;
+#endif
 
     public ObservableCollection<NavItem> NavigationItems { get; } = [];
 
@@ -860,13 +873,21 @@ public sealed partial class MainWindowViewModel
         _dashboardVm.IsBusy
         || _purchaseVm.IsBusy
         || _materialVm.IsBusy
+#if !FINTALLY_TEST_LITE
         || _accountingVm.IsBusy
         || _reconcileVm.IsBusy
         || _settingsVm.IsBusy
-        || _systemVm.IsBusy;
+        || _systemVm.IsBusy
+#endif
+        ;
 
     public void NavigateToModule(string moduleKey)
     {
+        if (!AppEditionPolicy.IsModuleEnabled(moduleKey))
+        {
+            return;
+        }
+
         NavItem? target = NavigationItems.FirstOrDefault(
             n => string.Equals(n.Key, moduleKey, StringComparison.OrdinalIgnoreCase));
         if (target is not null)
@@ -881,27 +902,38 @@ public sealed partial class MainWindowViewModel
     public MainWindowViewModel(
         DashboardViewModel dashboardVm,
         PurchaseManagementViewModel purchaseVm,
-        MaterialManagementViewModel materialVm,
-        AccountingCenterViewModel accountingVm,
-        ReconciliationWorkbenchViewModel reconcileVm,
-        SettingsBackupViewModel settingsVm,
-        SystemManagementViewModel systemVm)
+        MaterialManagementViewModel materialVm
+#if !FINTALLY_TEST_LITE
+        , AccountingCenterViewModel accountingVm
+        , ReconciliationWorkbenchViewModel reconcileVm
+        , SettingsBackupViewModel settingsVm
+        , SystemManagementViewModel systemVm
+#endif
+    )
     {
         _dashboardVm = dashboardVm;
         _purchaseVm = purchaseVm;
         _materialVm = materialVm;
+#if !FINTALLY_TEST_LITE
         _accountingVm = accountingVm;
         _reconcileVm = reconcileVm;
         _settingsVm = settingsVm;
         _systemVm = systemVm;
+#endif
 
-        NavigationItems.Add(new NavItem("dashboard", "概览看板", "账套统计与备份状态", _dashboardVm));
+        NavigationItems.Add(new NavItem(
+            "dashboard",
+            "概览看板",
+            AppEditionPolicy.ShowDashboardQuickBackup ? "账套统计与备份状态" : "账套运行与统计概览",
+            _dashboardVm));
         NavigationItems.Add(new NavItem("purchase", "采购开单", "导入防重与标准开单导出", _purchaseVm));
         NavigationItems.Add(new NavItem("material", "物料与价格", "区间定价与供应商别名", _materialVm));
+#if !FINTALLY_TEST_LITE
         NavigationItems.Add(new NavItem("accounting", "财务核算", "公斤封顶与4位价税反算", _accountingVm));
         NavigationItems.Add(new NavItem("reconcile", "供应商对账", "标准开单双视图核销", _reconcileVm));
         NavigationItems.Add(new NavItem("settings", "设置与备份", "参数配置、热备份与日志", _settingsVm));
         NavigationItems.Add(new NavItem("system", "系统管理", "数据维护与高危管理", _systemVm));
+#endif
 
         SelectedNavItem = NavigationItems[0];
         CurrentViewModel = NavigationItems[0].ViewModel;
@@ -923,6 +955,12 @@ public sealed partial class MainWindowViewModel
 
     public void Receive(NavigateToAccountingBatchMessage message)
     {
+#if !FINTALLY_TEST_LITE
+        if (!AppEditionPolicy.IsModuleEnabled("accounting"))
+        {
+            return;
+        }
+
         NavItem? accNav = NavigationItems.FirstOrDefault(n => n.Key == "accounting");
         if (accNav is not null)
         {
@@ -932,11 +970,12 @@ public sealed partial class MainWindowViewModel
                 "跳转财务核算中心",
                 err => GlobalErrorBanner = err);
         }
+#endif
     }
 
     partial void OnSelectedNavItemChanged(NavItem? value)
     {
-        if (value is null) return;
+        if (value is null || !AppEditionPolicy.IsModuleEnabled(value.Key)) return;
         GlobalErrorBanner = string.Empty;
         CurrentViewModel = value.ViewModel;
 
@@ -953,6 +992,7 @@ public sealed partial class MainWindowViewModel
         {
             TaskSafeRunner.FireAndForget(_materialVm.LoadAllAsync(), "加载物料价格库", err => GlobalErrorBanner = err);
         }
+#if !FINTALLY_TEST_LITE
         else if (ReferenceEquals(value.ViewModel, _accountingVm))
         {
             TaskSafeRunner.FireAndForget(_accountingVm.LoadAllAsync(), "加载财务核算中心", err => GlobalErrorBanner = err);
@@ -969,6 +1009,7 @@ public sealed partial class MainWindowViewModel
         {
             TaskSafeRunner.FireAndForget(_systemVm.RefreshAsync(), "加载系统管理", err => GlobalErrorBanner = err);
         }
+#endif
     }
 
     public async Task InitializeAsync()

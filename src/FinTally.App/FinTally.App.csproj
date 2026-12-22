@@ -27,4 +27,8 @@
     <ApplicationIcon>Assets\FinTally.ico</ApplicationIcon>
   </PropertyGroup>
 
+  <PropertyGroup Condition="'$(FinTallyEdition)' == 'TestLite'">
+    <DefineConstants>$(DefineConstants);FINTALLY_TEST_LITE</DefineConstants>
+  </PropertyGroup>
+
 </Project>

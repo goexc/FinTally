@@ -437,17 +437,28 @@ public sealed partial class PurchaseManagementViewModel : ObservableObject, IRec
             CurrentPage = 1;
             await QueryInternalAsync();
 
-            // P2-7：导入完成后一键直达财务核算中心引导闭环
             if (result.InsertedRows > 0 || result.UpdatedRows > 0)
             {
-                MessageBoxResult jump = MessageBox.Show(
-                    $"采购开单导入成功（批次 {result.BatchNo}，新增 {result.InsertedRows} 行，覆盖 {result.UpdatedRows} 行）。\n\n是否立即前往「财务核算中心」对本批次执行核算？",
-                    "导入成功",
-                    MessageBoxButton.YesNo,
-                    MessageBoxImage.Information);
-                if (jump == MessageBoxResult.Yes)
+                if (AppEditionPolicy.IsModuleEnabled("accounting"))
                 {
-                    WeakReferenceMessenger.Default.Send(new NavigateToAccountingBatchMessage(result.BatchId));
+                    // P2-7：导入完成后一键直达财务核算中心引导闭环
+                    MessageBoxResult jump = MessageBox.Show(
+                        $"采购开单导入成功（批次 {result.BatchNo}，新增 {result.InsertedRows} 行，覆盖 {result.UpdatedRows} 行）。\n\n是否立即前往「财务核算中心」对本批次执行核算？",
+                        "导入成功",
+                        MessageBoxButton.YesNo,
+                        MessageBoxImage.Information);
+                    if (jump == MessageBoxResult.Yes)
+                    {
+                        WeakReferenceMessenger.Default.Send(new NavigateToAccountingBatchMessage(result.BatchId));
+                    }
+                }
+                else
+                {
+                    MessageBox.Show(
+                        $"采购开单导入成功（批次 {result.BatchNo}，新增单据 {result.VoucherCount} 张，新增 {result.InsertedRows} 行，覆盖 {result.UpdatedRows} 行）。",
+                        "导入成功",
+                        MessageBoxButton.OK,
+                        MessageBoxImage.Information);
                 }
             }
         }

@@ -2,6 +2,7 @@ using System.IO;
 using System.Runtime.InteropServices;
 using System.Windows.Interop;
 using System.Windows.Threading;
+using FinTally.App.Helpers;
 using Serilog;
 
 namespace FinTally.App.Services;
@@ -314,19 +315,43 @@ public sealed class WindowsTrayIconService : IDisposable
             AppendMenuW(hMenu, hideFlags, (UIntPtr)CmdHideToTray, "隐藏至任务栏托盘");
 
             AppendMenuW(hMenu, MfSeparator, UIntPtr.Zero, null);
-            AppendMenuW(hMenu, MfString, (UIntPtr)CmdNavDashboard, "概览看板");
-            AppendMenuW(hMenu, MfString, (UIntPtr)CmdNavPurchase, "采购开单");
-            AppendMenuW(hMenu, MfString, (UIntPtr)CmdNavMaterial, "物料与价格");
-            AppendMenuW(hMenu, MfString, (UIntPtr)CmdNavAccounting, "财务核算");
-            AppendMenuW(hMenu, MfString, (UIntPtr)CmdNavReconcile, "供应商对账");
-            AppendMenuW(hMenu, MfString, (UIntPtr)CmdNavSettings, "设置与备份");
-            AppendMenuW(hMenu, MfString, (UIntPtr)CmdNavSystem, "系统管理");
+            if (AppEditionPolicy.IsModuleEnabled("dashboard"))
+            {
+                AppendMenuW(hMenu, MfString, (UIntPtr)CmdNavDashboard, "概览看板");
+            }
+            if (AppEditionPolicy.IsModuleEnabled("purchase"))
+            {
+                AppendMenuW(hMenu, MfString, (UIntPtr)CmdNavPurchase, "采购开单");
+            }
+            if (AppEditionPolicy.IsModuleEnabled("material"))
+            {
+                AppendMenuW(hMenu, MfString, (UIntPtr)CmdNavMaterial, "物料与价格");
+            }
+            if (AppEditionPolicy.IsModuleEnabled("accounting"))
+            {
+                AppendMenuW(hMenu, MfString, (UIntPtr)CmdNavAccounting, "财务核算");
+            }
+            if (AppEditionPolicy.IsModuleEnabled("reconcile"))
+            {
+                AppendMenuW(hMenu, MfString, (UIntPtr)CmdNavReconcile, "供应商对账");
+            }
+            if (AppEditionPolicy.IsModuleEnabled("settings"))
+            {
+                AppendMenuW(hMenu, MfString, (UIntPtr)CmdNavSettings, "设置与备份");
+            }
+            if (AppEditionPolicy.IsModuleEnabled("system"))
+            {
+                AppendMenuW(hMenu, MfString, (UIntPtr)CmdNavSystem, "系统管理");
+            }
 
-            AppendMenuW(hMenu, MfSeparator, UIntPtr.Zero, null);
-            uint autoStartFlags = MfString
-                | (state.IsAutoStartEnabled ? MfChecked : MfUnchecked)
-                | (state.IsAutoStartSupported ? 0 : MfGrayed);
-            AppendMenuW(hMenu, autoStartFlags, (UIntPtr)CmdToggleAutoStart, "开机自动启动并驻留托盘");
+            if (AppEditionPolicy.AllowTrayAutoStartToggle)
+            {
+                AppendMenuW(hMenu, MfSeparator, UIntPtr.Zero, null);
+                uint autoStartFlags = MfString
+                    | (state.IsAutoStartEnabled ? MfChecked : MfUnchecked)
+                    | (state.IsAutoStartSupported ? 0 : MfGrayed);
+                AppendMenuW(hMenu, autoStartFlags, (UIntPtr)CmdToggleAutoStart, "开机自动启动并驻留托盘");
+            }
 
             AppendMenuW(hMenu, MfSeparator, UIntPtr.Zero, null);
             AppendMenuW(hMenu, MfString, (UIntPtr)CmdExitApplication, "退出 FinTally");
@@ -398,28 +423,28 @@ public sealed class WindowsTrayIconService : IDisposable
                     HideToTrayRequested?.Invoke();
                     break;
                 case CmdNavDashboard:
-                    NavigateModuleRequested?.Invoke("dashboard");
+                    if (AppEditionPolicy.IsModuleEnabled("dashboard")) NavigateModuleRequested?.Invoke("dashboard");
                     break;
                 case CmdNavPurchase:
-                    NavigateModuleRequested?.Invoke("purchase");
+                    if (AppEditionPolicy.IsModuleEnabled("purchase")) NavigateModuleRequested?.Invoke("purchase");
                     break;
                 case CmdNavMaterial:
-                    NavigateModuleRequested?.Invoke("material");
+                    if (AppEditionPolicy.IsModuleEnabled("material")) NavigateModuleRequested?.Invoke("material");
                     break;
                 case CmdNavAccounting:
-                    NavigateModuleRequested?.Invoke("accounting");
+                    if (AppEditionPolicy.IsModuleEnabled("accounting")) NavigateModuleRequested?.Invoke("accounting");
                     break;
                 case CmdNavReconcile:
-                    NavigateModuleRequested?.Invoke("reconcile");
+                    if (AppEditionPolicy.IsModuleEnabled("reconcile")) NavigateModuleRequested?.Invoke("reconcile");
                     break;
                 case CmdNavSettings:
-                    NavigateModuleRequested?.Invoke("settings");
+                    if (AppEditionPolicy.IsModuleEnabled("settings")) NavigateModuleRequested?.Invoke("settings");
                     break;
                 case CmdNavSystem:
-                    NavigateModuleRequested?.Invoke("system");
+                    if (AppEditionPolicy.IsModuleEnabled("system")) NavigateModuleRequested?.Invoke("system");
                     break;
                 case CmdToggleAutoStart:
-                    ToggleAutoStartRequested?.Invoke();
+                    if (AppEditionPolicy.AllowTrayAutoStartToggle) ToggleAutoStartRequested?.Invoke();
                     break;
                 case CmdExitApplication:
                     ExitApplicationRequested?.Invoke();

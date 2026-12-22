@@ -150,10 +150,12 @@ public partial class App : System.Windows.Application
             services.AddSingleton<DashboardViewModel>();
             services.AddSingleton<PurchaseManagementViewModel>();
             services.AddSingleton<MaterialManagementViewModel>();
+#if !FINTALLY_TEST_LITE
             services.AddSingleton<AccountingCenterViewModel>();
             services.AddSingleton<ReconciliationWorkbenchViewModel>();
             services.AddSingleton<SettingsBackupViewModel>();
             services.AddSingleton<SystemManagementViewModel>();
+#endif
             services.AddSingleton<MainWindowViewModel>();
             services.AddSingleton<MainWindow>();
 
@@ -303,13 +305,18 @@ public partial class App : System.Windows.Application
 
     private void OnTrayNavigateModuleRequested(string moduleKey)
     {
+        if (!AppEditionPolicy.IsModuleEnabled(moduleKey))
+        {
+            return;
+        }
+
         ShowAndActivateMainWindow();
         _mainWindowViewModel?.NavigateToModule(moduleKey);
     }
 
     private void OnTrayToggleAutoStartRequested()
     {
-        if (_autoStartService is null || !_autoStartService.IsSupported)
+        if (!AppEditionPolicy.AllowTrayAutoStartToggle || _autoStartService is null || !_autoStartService.IsSupported)
         {
             return;
         }
@@ -351,9 +358,12 @@ public partial class App : System.Windows.Application
     private StorageLocationInfo PromptInitialStorageLocation(StorageLocationInfo current)
     {
         string recommended = current.RecommendedNonSystemRoot!;
+        string followUpHint = AppEditionPolicy.IsModuleEnabled("settings")
+            ? "（后续随时可在「设置与备份」中迁移或配置外部镜像备份）"
+            : string.Empty;
         string promptText = current.RecommendedRootHasExistingDatabase
             ? $"检测到非系统盘已存在 FinTally 历史账套目录：\n{recommended}\n\n（常见于重装系统后自动发现旧账套）\n是否直接挂载该目录中的已有账套继续使用？\n\n选择「是」：挂载已有历史账套\n选择「否」：使用默认用户目录初始化新账套"
-            : $"为避免重装系统或误删程序导致财务数据丢失，检测到本机存在非系统盘。\n\n推荐将财务账套与热备份独立存放在：\n{recommended}\n\n是否使用该推荐目录？（后续随时可在「设置与备份」中迁移或配置外部镜像备份）";
+            : $"为避免重装系统或误删程序导致财务数据丢失，检测到本机存在非系统盘。\n\n推荐将财务账套与热备份独立存放在：\n{recommended}\n\n是否使用该推荐目录？{followUpHint}";
 
         MessageBoxResult choice = MessageBox.Show(
             promptText,
