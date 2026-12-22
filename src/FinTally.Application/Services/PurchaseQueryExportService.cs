@@ -51,7 +51,7 @@ public sealed class PurchaseQueryExportService
         await _auditLogRepository.AppendAsync(
             "EXPORT_FORMAT_A",
             Path.GetFileName(outputPath),
-            $"按格式 A 导出采购开单 {vouchers.Count} 张（共 {itemCount} 行明细）至 {Path.GetFileName(outputPath)}",
+            $"导出标准采购开单 {vouchers.Count} 张（共 {itemCount} 行明细）至 {Path.GetFileName(outputPath)}",
             ct);
 
         return (vouchers.Count, itemCount);

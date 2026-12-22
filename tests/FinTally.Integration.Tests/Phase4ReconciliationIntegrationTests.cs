@@ -113,10 +113,10 @@ public sealed class Phase4ReconciliationIntegrationTests : IDisposable
                 DeclaredGrossTotal: 975.8750m + 2608.8175m + 172.8000m + 50.0000m,
                 Items:
                 [
-                    new FormatAItemRow(1, "公司仓库", "抱箍焊合", "SPEC-A", "件", 37m, 26.375m, 863.6062m, 112.2688m, 975.8750m, "PV-2026-04-00161", 2.620m, 2.500m, 10.55m, 0m),
-                    new FormatAItemRow(2, "公司仓库", "抱箍焊合", "SPEC-A", "件", 100m, 26.088125m, 2308.6881m, 300.1294m, 2608.8175m, "PV-2026-08-00626", 2.345m, 2.500m, 11.125m, -0.155m),
-                    new FormatAItemRow(3, "公司仓库", "等重焊合件", "SPEC-EQ", "件", 12m, 14.4m, 152.9204m, 19.8796m, 172.8000m, "PV-2026-05-00001", 1.440m, 1.440m, 10.00m, 0m),
-                    new FormatAItemRow(4, "公司仓库", "多出支架", "SPEC-EXTRA", "件", 5m, 10m, 44.2478m, 5.7522m, 50.0000m, "PV-2026-09-00999", 1.000m, 1.000m, 10.00m, 0m)
+                    new FormatAItemRow(1, "公司仓库", "抱箍焊合", "SPEC-A", "件", 37m, 26.375m, 863.6062m, 0.13m, 112.2688m, 975.8750m, "PV-2026-04-00161", 2.620m, 2.500m, 10.55m, 0m),
+                    new FormatAItemRow(2, "公司仓库", "抱箍焊合", "SPEC-A", "件", 100m, 26.088125m, 2308.6881m, 0.13m, 300.1294m, 2608.8175m, "PV-2026-08-00626", 2.345m, 2.500m, 11.125m, -0.155m),
+                    new FormatAItemRow(3, "公司仓库", "等重焊合件", "SPEC-EQ", "件", 12m, 14.4m, 152.9204m, 0.09m, 19.8796m, 172.8000m, "PV-2026-05-00001", 1.440m, 1.440m, 10.00m, 0m),
+                    new FormatAItemRow(4, "公司仓库", "多出支架", "SPEC-EXTRA", "件", 5m, 10m, 44.2478m, 0.13m, 5.7522m, 50.0000m, "PV-2026-09-00999", 1.000m, 1.000m, 10.00m, 0m)
                 ])
         ]);
 
@@ -143,6 +143,9 @@ public sealed class Phase4ReconciliationIntegrationTests : IDisposable
         Assert.Equal(3728.6875m, outcome.Result.InternalGrossTotal);
         Assert.Equal(3807.4925m, outcome.Result.SupplierGrossTotal);
         Assert.Equal(78.8050m, outcome.Result.DiffGrossTotal);
+        // 行 3 同时存在数量不符与税率不符（我方 13% vs 供应商 9%），差异说明中必须显式标注税率不符
+        var eqLine = Assert.Single(outcome.Result.Lines, l => l.Spec == "SPEC-EQ");
+        Assert.Contains("税率不符(我方 13% vs 供应商 9%)", eqLine.DiffSummary);
 
         // 7. 导出 4-Sheet 彩色差异报告并校验全部 4 个 Sheet 内容
         string reportPath = Path.Combine(_tempDir, "reconcile_4sheet_report.xlsx");

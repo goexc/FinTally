@@ -187,7 +187,7 @@ public sealed class ReconciliationRepository : IReconciliationRepository
             }
         }
 
-        // 回写供应商格式 A 单据头的发票号（仅补全为空的发票号或按单号更新）
+        // 回写供应商标准采购开单表头的发票号（仅补全为空的发票号或按单号更新）
         int invoicesWritten = 0;
         foreach (KeyValuePair<string, string> kv in docNoToInvoiceNo)
         {

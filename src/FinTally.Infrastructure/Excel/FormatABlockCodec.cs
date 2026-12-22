@@ -6,13 +6,16 @@ using FinTally.Domain.ValueObjects;
 namespace FinTally.Infrastructure.Excel;
 
 /// <summary>
-/// 附件 3（格式 A）统一单据区块编解码器。
-/// 导出：无论单张还是多张单号，严格还原「采购开单标题 + 2行元信息表头 + 14列明细 + 合计行」，
+/// 标准采购开单（原格式 A）统一单据区块编解码器。
+/// 导出：无论单张还是多张单号，严格输出「采购开单标题 + 2行元信息表头 + 15列明细（含税率）+ 合计行」，
+///       列序按「含税单价 / 金额 / 税率 / 税额 / 价税合计」对齐发票核验习惯，
 ///       多张单号在同 Sheet 内依次纵向拼接（空 2 行分隔），所有金额（含单据头与合计行）统一保留 4 位小数。
-/// 解析：支持读取供应商回传的单/多单据格式 A 文件，供功能 4 对账直接复用。
+/// 解析：支持读取供应商回传的单/多单据 15 列标准采购开单文件（强校验必填「税率」列），供供应商对账直接复用。
 /// </summary>
 public sealed class FormatABlockCodec : IFormatAExcelCodec
 {
+    private const int TotalColumns = 15;
+
     private static readonly string[] ColumnHeaders =
     [
         "仓库名称",
@@ -22,6 +25,7 @@ public sealed class FormatABlockCodec : IFormatAExcelCodec
         "数量",
         "含税单价",
         "金额",
+        "税率",
         "税额",
         "价税合计",
         "引用单号",
@@ -31,9 +35,30 @@ public sealed class FormatABlockCodec : IFormatAExcelCodec
         "送货重量-\n图纸重量"
     ];
 
-    private static readonly double[] ColumnWidths =
+    // 标准采购开单 15 列基础最小列宽与自适应上限：
+    // 兼顾表头文字、典型长字段（仓库/货品/规格/引用单号）、8位小数含税单价、税率、4位小数千分位大金额及单据头合并区（供应商/发票号）
+    private static readonly double[] MinColumnWidths =
     [
-        12, 22, 24, 7, 11, 13, 15, 13, 15, 19, 11, 11, 11, 13
+        14, // 1(A)  仓库名称（兼单据头「单据类型」）
+        22, // 2(B)  货品名称
+        24, // 3(C)  规格（图号）
+        8,  // 4(D)  单位
+        12, // 5(E)  数量（兼单据头「单号」「供应商」）
+        15, // 6(F)  含税单价 (0.########)
+        17, // 7(G)  金额 (非税 #,##0.0000)
+        10, // 8(H)  税率 (0.##%)
+        15, // 9(I)  税额 (#,##0.0000)
+        18, // 10(J) 价税合计 (#,##0.0000 兼单据头「发票号」「价税合计」)
+        21, // 11(K) 引用单号 (PV-YYYY-MM-NNNNN)
+        13, // 12(L) 送货重量
+        13, // 13(M) 图纸重量
+        12, // 14(N) 公斤价
+        14  // 15(O) 送货重量-图纸重量
+    ];
+
+    private static readonly double[] MaxColumnWidths =
+    [
+        28, 38, 40, 12, 18, 22, 24, 14, 22, 26, 32, 18, 18, 18, 20
     ];
 
     public Task ExportAsync(
@@ -76,8 +101,8 @@ public sealed class FormatABlockCodec : IFormatAExcelCodec
             decimal totalTax = hasAnyCalculated ? FinanceMath.RoundAmount(voucher.Items.Sum(i => i.TaxAmount ?? 0m)) : 0m;
             decimal totalGross = hasAnyCalculated ? FinanceMath.RoundAmount(voucher.Items.Sum(i => i.GrossAmount ?? 0m)) : 0m;
 
-            // 第 1 行：采购开单标题（合并 A..N）
-            IXLRange titleRange = ws.Range(row, 1, row, 14);
+            // 第 1 行：采购开单标题（合并 A..O）
+            IXLRange titleRange = ws.Range(row, 1, row, TotalColumns);
             titleRange.Merge();
             ws.Cell(row, 1).Value = "采购开单";
             titleRange.Style.Font.Bold = true;
@@ -87,7 +112,7 @@ public sealed class FormatABlockCodec : IFormatAExcelCodec
             ws.Row(row).Height = 24;
             row++;
 
-            // 第 2 行：日期 / 单号 / 发票号
+            // 第 2 行：日期 (A, B..D) / 单号 (E, F..I) / 发票号 (J, K..O)
             ws.Cell(row, 1).Value = "日期";
             ws.Range(row, 2, row, 4).Merge();
             ExcelCellHelper.SetDateCell(ws.Cell(row, 2), voucher.DocDate);
@@ -95,42 +120,42 @@ public sealed class FormatABlockCodec : IFormatAExcelCodec
             ws.Cell(row, 2).Style.Alignment.Vertical = XLAlignmentVerticalValues.Center;
 
             ws.Cell(row, 5).Value = "单号";
-            ws.Range(row, 6, row, 8).Merge();
+            ws.Range(row, 6, row, 9).Merge();
             SetTextCell(ws.Cell(row, 6), voucher.DocNo);
 
-            ws.Cell(row, 9).Value = "发票号";
-            ws.Range(row, 10, row, 14).Merge();
-            SetTextCell(ws.Cell(row, 10), voucher.InvoiceNo ?? string.Empty);
-            StyleMetaRow(ws.Range(row, 1, row, 14));
+            ws.Cell(row, 10).Value = "发票号";
+            ws.Range(row, 11, row, TotalColumns).Merge();
+            SetTextCell(ws.Cell(row, 11), voucher.InvoiceNo ?? string.Empty);
+            StyleMetaRow(ws.Range(row, 1, row, TotalColumns));
             ws.Row(row).Height = 20;
             row++;
 
-            // 第 3 行：单据类型 / 供应商 / 价税合计（4位小数）
+            // 第 3 行：单据类型 (A, B..D) / 供应商 (E, F..I) / 价税合计 (J, K..O，4位小数，J 列对齐下方明细价税合计)
             ws.Cell(row, 1).Value = "单据类型";
             ws.Range(row, 2, row, 4).Merge();
             SetTextCell(ws.Cell(row, 2), voucher.DocType ?? string.Empty);
 
             ws.Cell(row, 5).Value = "供应商";
-            ws.Range(row, 6, row, 8).Merge();
+            ws.Range(row, 6, row, 9).Merge();
             SetTextCell(ws.Cell(row, 6), voucher.SupplierName);
 
-            ws.Cell(row, 9).Value = "价税合计";
-            ws.Range(row, 10, row, 14).Merge();
+            ws.Cell(row, 10).Value = "价税合计";
+            ws.Range(row, 11, row, TotalColumns).Merge();
             if (hasAnyCalculated)
             {
-                ws.Cell(row, 10).Value = totalGross;
-                ws.Cell(row, 10).Style.NumberFormat.Format = "#,##0.0000";
-                ws.Cell(row, 10).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
-                ws.Cell(row, 10).Style.Font.Bold = true;
+                ws.Cell(row, 11).Value = totalGross;
+                ws.Cell(row, 11).Style.NumberFormat.Format = "#,##0.0000";
+                ws.Cell(row, 11).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
+                ws.Cell(row, 11).Style.Font.Bold = true;
             }
 
-            StyleMetaRow(ws.Range(row, 1, row, 14));
-            ExcelNumericColumnPalette.ApplyHeader(ws.Cell(row, 9), ExcelNumericMetric.GrossAmount);
-            ExcelNumericColumnPalette.ApplyDataCell(ws.Cell(row, 10), ExcelNumericMetric.GrossAmount);
+            StyleMetaRow(ws.Range(row, 1, row, TotalColumns));
+            ExcelNumericColumnPalette.ApplyHeader(ws.Cell(row, 10), ExcelNumericMetric.GrossAmount);
+            ExcelNumericColumnPalette.ApplyDataCell(ws.Cell(row, 11), ExcelNumericMetric.GrossAmount);
             ws.Row(row).Height = 20;
             row++;
 
-            // 第 4 行：14 列固定明细表头
+            // 第 4 行：15 列固定明细表头
             for (int c = 0; c < ColumnHeaders.Length; c++)
             {
                 IXLCell headerCell = ws.Cell(row, c + 1);
@@ -145,14 +170,15 @@ public sealed class FormatABlockCodec : IFormatAExcelCodec
             ExcelNumericColumnPalette.ApplyHeader(ws.Cell(row, 5), ExcelNumericMetric.Quantity);
             ExcelNumericColumnPalette.ApplyHeader(ws.Cell(row, 6), ExcelNumericMetric.UnitPrice);
             ExcelNumericColumnPalette.ApplyHeader(ws.Cell(row, 7), ExcelNumericMetric.NetAmount);
-            ExcelNumericColumnPalette.ApplyHeader(ws.Cell(row, 8), ExcelNumericMetric.TaxAmount);
-            ExcelNumericColumnPalette.ApplyHeader(ws.Cell(row, 9), ExcelNumericMetric.GrossAmount);
-            ExcelNumericColumnPalette.ApplyHeader(ws.Cell(row, 11), ExcelNumericMetric.Weight);
+            ExcelNumericColumnPalette.ApplyHeader(ws.Cell(row, 8), ExcelNumericMetric.TaxRate);
+            ExcelNumericColumnPalette.ApplyHeader(ws.Cell(row, 9), ExcelNumericMetric.TaxAmount);
+            ExcelNumericColumnPalette.ApplyHeader(ws.Cell(row, 10), ExcelNumericMetric.GrossAmount);
             ExcelNumericColumnPalette.ApplyHeader(ws.Cell(row, 12), ExcelNumericMetric.Weight);
-            ExcelNumericColumnPalette.ApplyHeader(ws.Cell(row, 13), ExcelNumericMetric.BasePrice);
-            ExcelNumericColumnPalette.ApplyHeader(ws.Cell(row, 14), ExcelNumericMetric.WeightDeviation);
+            ExcelNumericColumnPalette.ApplyHeader(ws.Cell(row, 13), ExcelNumericMetric.Weight);
+            ExcelNumericColumnPalette.ApplyHeader(ws.Cell(row, 14), ExcelNumericMetric.BasePrice);
+            ExcelNumericColumnPalette.ApplyHeader(ws.Cell(row, 15), ExcelNumericMetric.WeightDeviation);
 
-            ApplyThinBorders(ws.Range(row, 1, row, 14));
+            ApplyThinBorders(ws.Range(row, 1, row, TotalColumns));
             ws.Row(row).Height = 26;
             row++;
 
@@ -181,43 +207,49 @@ public sealed class FormatABlockCodec : IFormatAExcelCodec
                 }
                 ExcelNumericColumnPalette.ApplyDataCell(ws.Cell(row, 7), ExcelNumericMetric.NetAmount);
 
+                if (item.TaxRate.HasValue)
+                {
+                    SetNumberCell(ws.Cell(row, 8), item.TaxRate.Value, "0.##%");
+                }
+                ExcelNumericColumnPalette.ApplyDataCell(ws.Cell(row, 8), ExcelNumericMetric.TaxRate);
+
                 if (item.TaxAmount.HasValue)
                 {
-                    SetNumberCell(ws.Cell(row, 8), item.TaxAmount.Value, "#,##0.0000");
+                    SetNumberCell(ws.Cell(row, 9), item.TaxAmount.Value, "#,##0.0000");
                 }
-                ExcelNumericColumnPalette.ApplyDataCell(ws.Cell(row, 8), ExcelNumericMetric.TaxAmount);
+                ExcelNumericColumnPalette.ApplyDataCell(ws.Cell(row, 9), ExcelNumericMetric.TaxAmount);
 
                 if (item.GrossAmount.HasValue)
                 {
-                    SetNumberCell(ws.Cell(row, 9), item.GrossAmount.Value, "#,##0.0000");
+                    SetNumberCell(ws.Cell(row, 10), item.GrossAmount.Value, "#,##0.0000");
                 }
-                ExcelNumericColumnPalette.ApplyDataCell(ws.Cell(row, 9), ExcelNumericMetric.GrossAmount);
+                ExcelNumericColumnPalette.ApplyDataCell(ws.Cell(row, 10), ExcelNumericMetric.GrossAmount);
 
-                SetTextCell(ws.Cell(row, 10), item.RefDocNo);
+                SetTextCell(ws.Cell(row, 11), item.RefDocNo);
 
                 if (item.DeliveryWeight.HasValue)
                 {
-                    SetNumberCell(ws.Cell(row, 11), item.DeliveryWeight.Value, "0.######");
-                }
-                ExcelNumericColumnPalette.ApplyDataCell(ws.Cell(row, 11), ExcelNumericMetric.Weight);
-
-                if (item.DrawingWeight.HasValue)
-                {
-                    SetNumberCell(ws.Cell(row, 12), item.DrawingWeight.Value, "0.######");
+                    SetNumberCell(ws.Cell(row, 12), item.DeliveryWeight.Value, "0.######");
                 }
                 ExcelNumericColumnPalette.ApplyDataCell(ws.Cell(row, 12), ExcelNumericMetric.Weight);
 
+                if (item.DrawingWeight.HasValue)
+                {
+                    SetNumberCell(ws.Cell(row, 13), item.DrawingWeight.Value, "0.######");
+                }
+                ExcelNumericColumnPalette.ApplyDataCell(ws.Cell(row, 13), ExcelNumericMetric.Weight);
+
                 if (item.PricePerKg.HasValue)
                 {
-                    SetNumberCell(ws.Cell(row, 13), item.PricePerKg.Value, "0.######");
+                    SetNumberCell(ws.Cell(row, 14), item.PricePerKg.Value, "0.######");
                 }
-                ExcelNumericColumnPalette.ApplyDataCell(ws.Cell(row, 13), ExcelNumericMetric.BasePrice);
+                ExcelNumericColumnPalette.ApplyDataCell(ws.Cell(row, 14), ExcelNumericMetric.BasePrice);
 
                 if (item.UnitWeightDeviation.HasValue)
                 {
-                    SetNumberCell(ws.Cell(row, 14), item.UnitWeightDeviation.Value, "0.######");
+                    SetNumberCell(ws.Cell(row, 15), item.UnitWeightDeviation.Value, "0.######");
                 }
-                ExcelNumericColumnPalette.ApplyDataCell(ws.Cell(row, 14), ExcelNumericMetric.WeightDeviation);
+                ExcelNumericColumnPalette.ApplyDataCell(ws.Cell(row, 15), ExcelNumericMetric.WeightDeviation);
 
                 ws.Row(row).Height = 19;
                 row++;
@@ -225,11 +257,11 @@ public sealed class FormatABlockCodec : IFormatAExcelCodec
 
             if (row > dataStartRow)
             {
-                ApplyThinBorders(ws.Range(dataStartRow, 1, row - 1, 14));
+                ApplyThinBorders(ws.Range(dataStartRow, 1, row - 1, TotalColumns));
             }
 
             // 区块合计行（全部金额统一保留 4 位小数）
-            IXLRange totalRange = ws.Range(row, 1, row, 14);
+            IXLRange totalRange = ws.Range(row, 1, row, TotalColumns);
             totalRange.Style.Fill.BackgroundColor = XLColor.FromHtml("#FAFAFA");
 
             ws.Cell(row, 1).Value = "合计";
@@ -244,11 +276,11 @@ public sealed class FormatABlockCodec : IFormatAExcelCodec
                 SetNumberCell(ws.Cell(row, 7), totalNet, "#,##0.0000");
                 ExcelNumericColumnPalette.ApplyTotalCell(ws.Cell(row, 7), ExcelNumericMetric.NetAmount);
 
-                SetNumberCell(ws.Cell(row, 8), totalTax, "#,##0.0000");
-                ExcelNumericColumnPalette.ApplyTotalCell(ws.Cell(row, 8), ExcelNumericMetric.TaxAmount);
+                SetNumberCell(ws.Cell(row, 9), totalTax, "#,##0.0000");
+                ExcelNumericColumnPalette.ApplyTotalCell(ws.Cell(row, 9), ExcelNumericMetric.TaxAmount);
 
-                SetNumberCell(ws.Cell(row, 9), totalGross, "#,##0.0000");
-                ExcelNumericColumnPalette.ApplyTotalCell(ws.Cell(row, 9), ExcelNumericMetric.GrossAmount);
+                SetNumberCell(ws.Cell(row, 10), totalGross, "#,##0.0000");
+                ExcelNumericColumnPalette.ApplyTotalCell(ws.Cell(row, 10), ExcelNumericMetric.GrossAmount);
             }
 
             ApplyThinBorders(totalRange);
@@ -258,10 +290,7 @@ public sealed class FormatABlockCodec : IFormatAExcelCodec
             row += 3;
         }
 
-        for (int c = 0; c < ColumnWidths.Length; c++)
-        {
-            ws.Column(c + 1).Width = ColumnWidths[c];
-        }
+        ExcelCellHelper.ApplyAdaptiveColumnWidths(ws, MinColumnWidths, MaxColumnWidths);
 
         wb.SaveAs(outputPath);
     }
@@ -282,7 +311,7 @@ public sealed class FormatABlockCodec : IFormatAExcelCodec
 
                 int firstRow = used.FirstRow().RowNumber();
                 int lastRow = used.LastRow().RowNumber();
-                int maxCol = Math.Max(used.LastColumn().ColumnNumber(), 14);
+                int maxCol = Math.Max(used.LastColumn().ColumnNumber(), TotalColumns);
 
                 bool inItems = false;
                 FormatAVoucherBuilder? current = null;
@@ -307,8 +336,18 @@ public sealed class FormatABlockCodec : IFormatAExcelCodec
                     {
                         if (TryBuildFormatAMap(cells, out FormatAColMap detected))
                         {
-                            map = detected;
-                            inItems = true;
+                            if (detected.TaxRateCol <= 0)
+                            {
+                                warnings.Add($"标准采购开单第 {r} 行表头缺少必填「税率」列，请按 15 列标准采购开单规范补充「税率」列。");
+                                current = null;
+                                map = null;
+                                inItems = false;
+                            }
+                            else
+                            {
+                                map = detected;
+                                inItems = true;
+                            }
                         }
                         else
                         {
@@ -356,9 +395,9 @@ public sealed class FormatABlockCodec : IFormatAExcelCodec
                 FinalizeFormatAVoucher(current, vouchers, warnings);
             }
 
-            if (vouchers.Count == 0)
+            if (vouchers.Count == 0 && !warnings.Any(w => w.Contains("缺少必填「税率」列")))
             {
-                warnings.Add("未在文件中识别到符合格式 A 规范的「采购开单」数据区块。");
+                warnings.Add("未在文件中识别到符合「标准采购开单」规范的数据区块。");
             }
 
             return new ParsedFormatAWorkbook(filePath, Path.GetFileName(filePath), sha256, vouchers, warnings);
@@ -442,6 +481,7 @@ public sealed class FormatABlockCodec : IFormatAExcelCodec
                 case "含税单价": map.UnitPriceCol = col; break;
                 case "金额":
                 case "非税金额": map.NetCol = col; break;
+                case "税率": map.TaxRateCol = col; break;
                 case "税额": map.TaxCol = col; break;
                 case "价税合计":
                 case "含税金额": map.GrossCol = col; break;
@@ -475,7 +515,25 @@ public sealed class FormatABlockCodec : IFormatAExcelCodec
         if (!ExcelCellHelper.TryReadDecimal(qtyCell, out decimal qty))
         {
             string rawQty = ExcelCellHelper.ReadText(qtyCell);
-            warnings.Add($"格式 A 第 {row} 行（{matName} / {spec}）数量单元格为空或格式非法：「{rawQty}」，已按 0 读取，请核实源表！");
+            warnings.Add($"标准采购开单第 {row} 行（{matName} / {spec}）数量单元格为空或格式非法：「{rawQty}」，已按 0 读取，请核实源表！");
+        }
+
+        decimal? taxRate = null;
+        if (map.TaxRateCol > 0)
+        {
+            IXLCell taxRateCell = ws.Cell(row, map.TaxRateCol);
+            if (!taxRateCell.IsEmpty() && !string.IsNullOrWhiteSpace(ExcelCellHelper.ReadText(taxRateCell)))
+            {
+                if (ExcelCellHelper.TryReadTaxRate(taxRateCell, out decimal parsedRate))
+                {
+                    taxRate = parsedRate;
+                }
+                else
+                {
+                    string rawRate = ExcelCellHelper.ReadText(taxRateCell);
+                    warnings.Add($"标准采购开单第 {row} 行（{matName} / {spec}）税率单元格格式非法：「{rawRate}」，请核实源表！");
+                }
+            }
         }
 
         return new FormatAItemRow(
@@ -487,6 +545,7 @@ public sealed class FormatABlockCodec : IFormatAExcelCodec
             Quantity: qty,
             TaxInclusiveUnitPrice: ReadOptionalDecimal(ws, row, map.UnitPriceCol),
             NetAmount: ReadOptionalDecimal(ws, row, map.NetCol),
+            TaxRate: taxRate,
             TaxAmount: ReadOptionalDecimal(ws, row, map.TaxCol),
             GrossAmount: ReadOptionalDecimal(ws, row, map.GrossCol),
             RefDocNo: map.RefDocCol > 0 ? TextNormalizer.NormalizeDisplay(ExcelCellHelper.ReadText(ws.Cell(row, map.RefDocCol))) : string.Empty,
@@ -512,7 +571,7 @@ public sealed class FormatABlockCodec : IFormatAExcelCodec
             if (sumGross != builder.DeclaredGrossTotal.Value)
             {
                 warnings.Add(
-                    $"格式 A 单据 {builder.DocNo} 表头价税合计（{FinanceMath.FormatAmount4(builder.DeclaredGrossTotal.Value)}）与明细之和（{FinanceMath.FormatAmount4(sumGross)}）不一致。");
+                    $"标准采购开单 {builder.DocNo} 表头价税合计（{FinanceMath.FormatAmount4(builder.DeclaredGrossTotal.Value)}）与明细之和（{FinanceMath.FormatAmount4(sumGross)}）不一致。");
             }
         }
 
@@ -586,6 +645,7 @@ public sealed class FormatABlockCodec : IFormatAExcelCodec
         public int QuantityCol { get; set; } = -1;
         public int UnitPriceCol { get; set; } = -1;
         public int NetCol { get; set; } = -1;
+        public int TaxRateCol { get; set; } = -1;
         public int TaxCol { get; set; } = -1;
         public int GrossCol { get; set; } = -1;
         public int RefDocCol { get; set; } = -1;

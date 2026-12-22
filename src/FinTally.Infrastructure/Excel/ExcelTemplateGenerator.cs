@@ -1,13 +1,47 @@
 using ClosedXML.Excel;
 using FinTally.Application.Abstractions;
+using FinTally.Application.Models;
+using FinTally.Domain.ValueObjects;
 
 namespace FinTally.Infrastructure.Excel;
 
 /// <summary>
-/// 一键生成标准空白导入模板（物料表模板与第三方采购开单示例模板）。
+/// 一键生成标准示例模板（财务物料价格表模板与标准采购开单模板，均使用脱敏示例数据）。
 /// </summary>
 public sealed class ExcelTemplateGenerator : IExcelTemplateGenerator
 {
+    // 物料价格表 15 列：兼顾中英文表头、典型字段存储长度（如 14 字供应商全称、20 位图号、YYYY-MM-DD 日期及留空备注列）
+    private static readonly double[] MaterialMinColumnWidths =
+    [
+        10, // 序号
+        14, // 下发日期 (YYYY-MM-DD)
+        28, // 供应商（工商全称/简称）
+        22, // 货品名称
+        24, // 规格型号（图号）
+        16, // 图纸重量/kg
+        18, // 批准价格元/kg
+        14, // 起始日期 (YYYY-MM-DD)
+        14, // 终止日期 (YYYY-MM-DD)
+        24, // 备注（价格备注）
+        22, // 供应商  是否同意
+        14, // 同意时间 (YYYY-MM-DD)
+        20, // 备注（确认备注，模板留空仍需足够录入空间）
+        10, // 税率
+        14  // 计价方式
+    ];
+
+    private static readonly double[] MaterialMaxColumnWidths =
+    [
+        14, 18, 44, 38, 40, 22, 24, 18, 18, 45, 28, 18, 45, 14, 18
+    ];
+
+    private readonly IFormatAExcelCodec _standardVoucherCodec;
+
+    public ExcelTemplateGenerator(IFormatAExcelCodec? standardVoucherCodec = null)
+    {
+        _standardVoucherCodec = standardVoucherCodec ?? new FormatABlockCodec();
+    }
+
     public Task GenerateMaterialTemplateAsync(string outputPath, CancellationToken ct = default)
     {
         return Task.Run(() =>
@@ -44,13 +78,13 @@ public sealed class ExcelTemplateGenerator : IExcelTemplateGenerator
             ExcelNumericColumnPalette.ApplyHeader(ws.Cell(1, 7), ExcelNumericMetric.BasePrice);
             ExcelNumericColumnPalette.ApplyHeader(ws.Cell(1, 14), ExcelNumericMetric.TaxRate);
 
-            // 示例行 1：公斤封顶计价
+            // 示例行 1：公斤封顶计价（使用脱敏示例客户与图号）
             ws.Cell(2, 1).Value = "101";
             ExcelCellHelper.SetDateCell(ws.Cell(2, 2), new DateOnly(2026, 1, 5));
-            ws.Cell(2, 3).Value = "盛祥机械";
-            ws.Cell(2, 4).Value = "抱箍焊合";
+            ws.Cell(2, 3).Value = "示例机械";
+            ws.Cell(2, 4).Value = "示例焊合件A";
             ws.Cell(2, 5).Style.NumberFormat.Format = "@";
-            ws.Cell(2, 5).Value = "RGV3306010006";
+            ws.Cell(2, 5).Value = "DEMO-SPEC-001";
             ws.Cell(2, 6).Value = 1.44m;
             ExcelNumericColumnPalette.ApplyDataCell(ws.Cell(2, 6), ExcelNumericMetric.Weight);
             ws.Cell(2, 7).Value = 10.55m;
@@ -65,13 +99,13 @@ public sealed class ExcelTemplateGenerator : IExcelTemplateGenerator
             ExcelNumericColumnPalette.ApplyDataCell(ws.Cell(2, 14), ExcelNumericMetric.TaxRate);
             ws.Cell(2, 15).Value = "公斤封顶";
 
-            // 示例行 2：按件固定单价
+            // 示例行 2：按件固定单价（使用脱敏示例客户与图号）
             ws.Cell(3, 1).Value = "102";
             ExcelCellHelper.SetDateCell(ws.Cell(3, 2), new DateOnly(2026, 1, 5));
-            ws.Cell(3, 3).Value = "日照兴伟橡塑有限公司";
-            ws.Cell(3, 4).Value = "胶板（WX）";
+            ws.Cell(3, 3).Value = "示例橡塑科技有限公司";
+            ws.Cell(3, 4).Value = "示例密封件B";
             ws.Cell(3, 5).Style.NumberFormat.Format = "@";
-            ws.Cell(3, 5).Value = "GV03203010019";
+            ws.Cell(3, 5).Value = "DEMO-SPEC-002";
             ws.Cell(3, 6).Value = 0m;
             ExcelNumericColumnPalette.ApplyDataCell(ws.Cell(3, 6), ExcelNumericMetric.Weight);
             ws.Cell(3, 7).Value = 12.80m;
@@ -88,101 +122,79 @@ public sealed class ExcelTemplateGenerator : IExcelTemplateGenerator
 
             ws.Range(1, 1, 3, headers.Length).Style.Border.OutsideBorder = XLBorderStyleValues.Thin;
             ws.Range(1, 1, 3, headers.Length).Style.Border.InsideBorder = XLBorderStyleValues.Thin;
-            ws.Columns().AdjustToContents();
-            foreach (int dateCol in new[] { 2, 8, 9, 12 })
-            {
-                if (ws.Column(dateCol).Width < 13) ws.Column(dateCol).Width = 13;
-            }
+            ExcelCellHelper.ApplyAdaptiveColumnWidths(ws, MaterialMinColumnWidths, MaterialMaxColumnWidths);
             ws.SheetView.FreezeRows(1);
 
             wb.SaveAs(outputPath);
         }, ct);
     }
 
+    /// <summary>
+    /// 生成本应用统一规范的「标准采购开单」示例模板（15 列固定结构含税率，使用脱敏示例数据，与导出/回读完全对称）。
+    /// </summary>
     public Task GeneratePurchaseSampleTemplateAsync(string outputPath, CancellationToken ct = default)
     {
-        return Task.Run(() =>
-        {
-            EnsureParentDir(outputPath);
-            using var wb = new XLWorkbook();
-            IXLWorksheet ws = wb.Worksheets.Add("Sheet1");
-            ws.Style.Font.FontName = "宋体";
-            ws.Style.Font.FontSize = 10;
+        // 示例行 1：送货偏轻（1.40 < 1.44），按送货重量 1.40kg 计价，偏差 = -0.04kg，税率 13%
+        decimal item1Gross = FinanceMath.RoundAmount(100m * (1.40m * 10.55m)); // 1477.0000
+        decimal item1Net = FinanceMath.RoundAmount(item1Gross / 1.13m);        // 1307.0796
+        decimal item1Tax = item1Gross - item1Net;                              // 169.9204
 
-            ws.Cell(1, 6).Value = "采购开单";
-            ws.Cell(1, 6).Style.Font.Bold = true;
-            ws.Cell(2, 2).Value = "审核";
-            ws.Cell(2, 8).Value = "日期";
-            ExcelCellHelper.SetDateCell(ws.Cell(2, 9), new DateOnly(2026, 12, 18));
-            ws.Cell(2, 10).Value = "单号";
-            ws.Cell(2, 11).Value = "PK-2026-12-00001";
+        // 示例行 2：送货超重（2.10 > 2.00），按图纸重量 2.00kg 封顶计价，偏差 = 0，税率 13%
+        decimal item2Gross = FinanceMath.RoundAmount(50m * (2.00m * 12.00m));  // 1200.0000
+        decimal item2Net = FinanceMath.RoundAmount(item2Gross / 1.13m);        // 1061.9469
+        decimal item2Tax = item2Gross - item2Net;                              // 138.0531
 
-            ws.Cell(4, 1).Value = "单据类型";
-            ws.Cell(4, 2).Value = "估价冲回";
-            ws.Cell(4, 3).Value = "供应商";
-            ws.Cell(4, 4).Value = "诸城市盛祥机械有限公司";
-            ws.Cell(5, 1).Value = "结算单位";
-            ws.Cell(5, 2).Value = "诸城市盛祥机械有限公司";
+        decimal declaredGrossTotal = FinanceMath.RoundAmount(item1Gross + item2Gross); // 2677.0000
 
-            string[] headers =
-            [
-                "仓库名称", "货品名称", "规格", "单位", "数量",
-                "单价", "税率", "税款", "货款", "引用单号",
-                "备注", "附项"
-            ];
-            for (int c = 0; c < headers.Length; c++)
-            {
-                ws.Cell(6, c + 1).Value = headers[c];
-                ws.Cell(6, c + 1).Style.Font.Bold = true;
-            }
+        IReadOnlyList<FormatAVoucherBlock> sampleVouchers =
+        [
+            new FormatAVoucherBlock(
+                DocNo: "PK-2026-12-00001",
+                DocDate: new DateOnly(2026, 12, 18),
+                DocType: "估价冲回",
+                SupplierName: "示例精密机械有限公司",
+                InvoiceNo: "DEMO-INV-0001",
+                DeclaredGrossTotal: declaredGrossTotal,
+                Items:
+                [
+                    new FormatAItemRow(
+                        SourceRowNo: 1,
+                        WarehouseName: "示例仓库",
+                        MaterialName: "示例焊合件A",
+                        Spec: "DEMO-SPEC-001",
+                        Unit: "件",
+                        Quantity: 100m,
+                        TaxInclusiveUnitPrice: 14.77m,
+                        NetAmount: item1Net,
+                        TaxRate: 0.13m,
+                        TaxAmount: item1Tax,
+                        GrossAmount: item1Gross,
+                        RefDocNo: "PV-2026-04-00001",
+                        DeliveryWeight: 1.40m,
+                        DrawingWeight: 1.44m,
+                        PricePerKg: 10.55m,
+                        UnitWeightDeviation: -0.04m),
+                    new FormatAItemRow(
+                        SourceRowNo: 2,
+                        WarehouseName: "示例仓库",
+                        MaterialName: "示例支架件B",
+                        Spec: "DEMO-SPEC-002",
+                        Unit: "件",
+                        Quantity: 50m,
+                        TaxInclusiveUnitPrice: 24.00m,
+                        NetAmount: item2Net,
+                        TaxRate: 0.13m,
+                        TaxAmount: item2Tax,
+                        GrossAmount: item2Gross,
+                        RefDocNo: "PV-2026-05-00002",
+                        DeliveryWeight: 2.10m,
+                        DrawingWeight: 2.00m,
+                        PricePerKg: 12.00m,
+                        UnitWeightDeviation: 0m)
+                ])
+        ];
 
-            ExcelNumericColumnPalette.ApplyHeader(ws.Cell(6, 5), ExcelNumericMetric.Quantity);
-            ExcelNumericColumnPalette.ApplyHeader(ws.Cell(6, 6), ExcelNumericMetric.UnitPrice);
-            ExcelNumericColumnPalette.ApplyHeader(ws.Cell(6, 7), ExcelNumericMetric.TaxRate);
-            ExcelNumericColumnPalette.ApplyHeader(ws.Cell(6, 8), ExcelNumericMetric.TaxAmount);
-            ExcelNumericColumnPalette.ApplyHeader(ws.Cell(6, 9), ExcelNumericMetric.NetAmount);
-
-            // 示例行 1：备注栏含「1.40Kg/件」-> 自动提取送货重量 1.40kg 并按公斤计价
-            ws.Cell(7, 1).Value = "公司仓库";
-            ws.Cell(7, 2).Value = "抱箍焊合";
-            ws.Cell(7, 3).Value = "RGV3306010006";
-            ws.Cell(7, 4).Value = "件";
-            ws.Cell(7, 5).Value = 100m;
-            ws.Cell(7, 10).Value = "PV-2026-04-00161";
-            ws.Cell(7, 11).Value = "1.40Kg/件";
-            ws.Cell(7, 12).Value = ">>";
-
-            // 示例行 2：备注栏为空 -> 自动按数量计价
-            ws.Cell(8, 1).Value = "公司仓库";
-            ws.Cell(8, 2).Value = "胶板（WX）";
-            ws.Cell(8, 3).Value = "GV03203010019";
-            ws.Cell(8, 4).Value = "件";
-            ws.Cell(8, 5).Value = 50m;
-            ws.Cell(8, 10).Value = "PV-2026-05-00201";
-            ws.Cell(8, 11).Value = "";
-            ws.Cell(8, 12).Value = ">>";
-
-            for (int r = 7; r <= 8; r++)
-            {
-                ExcelNumericColumnPalette.ApplyDataCell(ws.Cell(r, 5), ExcelNumericMetric.Quantity);
-                ExcelNumericColumnPalette.ApplyDataCell(ws.Cell(r, 6), ExcelNumericMetric.UnitPrice);
-                ExcelNumericColumnPalette.ApplyDataCell(ws.Cell(r, 7), ExcelNumericMetric.TaxRate);
-                ExcelNumericColumnPalette.ApplyDataCell(ws.Cell(r, 8), ExcelNumericMetric.TaxAmount);
-                ExcelNumericColumnPalette.ApplyDataCell(ws.Cell(r, 9), ExcelNumericMetric.NetAmount);
-            }
-
-            ws.Cell(9, 1).Value = "合计";
-            ws.Cell(9, 5).Value = 150m;
-            ExcelNumericColumnPalette.ApplyTotalCell(ws.Cell(9, 5), ExcelNumericMetric.Quantity);
-            ws.Cell(11, 1).Value = "制单人";
-            ws.Cell(11, 2).Value = "财务制单员";
-            ws.Cell(12, 1).Value = "审核人";
-            ws.Cell(12, 2).Value = "财务审核员";
-
-            ws.Columns().AdjustToContents();
-            if (ws.Column(9).Width < 13) ws.Column(9).Width = 13;
-            wb.SaveAs(outputPath);
-        }, ct);
+        return _standardVoucherCodec.ExportAsync(outputPath, sampleVouchers, ct);
     }
 
     private static void EnsureParentDir(string path)

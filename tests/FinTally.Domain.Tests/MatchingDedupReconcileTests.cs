@@ -166,26 +166,26 @@ public sealed class MatchingDedupReconcileTests
         {
             new ReconcileInternalRow(1, "PK-1", new DateOnly(2026, 12, 3), "PV-2026-04-001", "齿轮", "S001",
                 TextNormalizer.BuildPurchaseBusinessKey("PK-1", "PV-2026-04-001", "齿轮", "S001"),
-                100m, 2.5m, 2.5m, 0m, 25m, 2212.3894m, 287.6106m, 2500.0000m),
+                100m, 2.5m, 2.5m, 0m, 25m, 2212.3894m, 287.6106m, 2500.0000m, 0.13m),
             new ReconcileInternalRow(2, "PK-1", new DateOnly(2026, 12, 3), "PV-2026-04-002", "支架", "S002",
                 TextNormalizer.BuildPurchaseBusinessKey("PK-1", "PV-2026-04-002", "支架", "S002"),
-                50m, 1.8m, 2.0m, -0.2m, 18m, 796.4602m, 103.5398m, 900.0000m),
+                50m, 1.8m, 2.0m, -0.2m, 18m, 796.4602m, 103.5398m, 900.0000m, 0.13m),
             new ReconcileInternalRow(3, "PK-1", new DateOnly(2026, 12, 3), "PV-2026-04-003", "漏报件", "S003",
                 TextNormalizer.BuildPurchaseBusinessKey("PK-1", "PV-2026-04-003", "漏报件", "S003"),
-                10m, 1.0m, 1.0m, 0m, 10m, 88.4956m, 11.5044m, 100.0000m)
+                10m, 1.0m, 1.0m, 0m, 10m, 88.4956m, 11.5044m, 100.0000m, 0.13m)
         };
 
         var supplierRows = new[]
         {
             // S001：尾差 +0.0050 元
             new ReconcileSupplierRow(5, "PK-1", new DateOnly(2026, 12, 3), "INV1", "PV-2026-04-001", "齿轮", "S001",
-                100m, 2.5m, 2.5m, 0m, 25m, 2212.3938m, 287.6112m, 2500.0050m),
+                100m, 2.5m, 2.5m, 0m, 25m, 2212.3938m, 287.6112m, 2500.0050m, 0.13m),
             // S002：数量不符（55 vs 50）
             new ReconcileSupplierRow(6, "PK-1", new DateOnly(2026, 12, 3), "INV1", "PV-2026-04-002", "支架", "S002",
-                55m, 1.8m, 2.0m, -0.2m, 18m, 876.1062m, 113.8938m, 990.0000m),
+                55m, 1.8m, 2.0m, -0.2m, 18m, 876.1062m, 113.8938m, 990.0000m, 0.13m),
             // S004：供应商多出
             new ReconcileSupplierRow(7, "PK-1", new DateOnly(2026, 12, 3), "INV1", "PV-2026-04-004", "多出件", "S004",
-                20m, 1.0m, 1.0m, 0m, 10m, 176.9912m, 23.0088m, 200.0000m)
+                20m, 1.0m, 1.0m, 0m, 10m, 176.9912m, 23.0088m, 200.0000m, 0.13m)
         };
 
         // 1. 零容差模式下：S001 应标为金额不符
@@ -218,25 +218,27 @@ public sealed class MatchingDedupReconcileTests
         {
             new ReconcileInternalRow(1, "PK-1", new DateOnly(2026, 12, 3), "PV-2026-04-001", "齿轮", "S001",
                 TextNormalizer.BuildPurchaseBusinessKey("PK-1", "PV-2026-04-001", "齿轮", "S001"),
-                100m, 2.5m, 2.5m, 0m, 25m, 2212.3894m, 287.6106m, 2500.0000m),
+                100m, 2.5m, 2.5m, 0m, 25m, 2212.3894m, 287.6106m, 2500.0000m, 0.13m),
             new ReconcileInternalRow(2, "PK-1", new DateOnly(2026, 12, 3), "PV-2026-04-002", "支架", "S002",
                 TextNormalizer.BuildPurchaseBusinessKey("PK-1", "PV-2026-04-002", "支架", "S002"),
-                100m, 2.5m, 2.5m, 0m, 25m, 2212.3894m, 287.6106m, 2500.0000m)
+                100m, 2.5m, 2.5m, 0m, 25m, 2212.3894m, 287.6106m, 2500.0000m, 0.13m)
         };
 
         var supplierRows = new[]
         {
-            // S001：价税合计仅差 +0.0050（在 0.01 容差内），但税率错按 6% 算，非税和税额相差 146 元！必须标为金额不符！
+            // S001：价税合计仅差 +0.0050（在 0.01 容差内），但税率错按 6% 算，非税和税额相差 146 元！必须标为金额不符且在差异说明标注税率不符！
             new ReconcileSupplierRow(5, "PK-1", new DateOnly(2026, 12, 3), "INV1", "PV-2026-04-001", "齿轮", "S001",
-                100m, 2.5m, 2.5m, 0m, 25m, 2358.4953m, 141.5097m, 2500.0050m),
+                100m, 2.5m, 2.5m, 0m, 25m, 2358.4953m, 141.5097m, 2500.0050m, 0.06m),
             // S002：价税合计完全一致，但非税/税额互有 ±0.0050 尾差 -> 必须标为 MatchedTolerance（不可标为完全一致）
             new ReconcileSupplierRow(6, "PK-1", new DateOnly(2026, 12, 3), "INV1", "PV-2026-04-002", "支架", "S002",
-                100m, 2.5m, 2.5m, 0m, 25m, 2212.3944m, 287.6056m, 2500.0000m)
+                100m, 2.5m, 2.5m, 0m, 25m, 2212.3944m, 287.6056m, 2500.0000m, 0.13m)
         };
 
         ReconciliationResult res = ReconciliationEngine.Reconcile(internalRows, supplierRows, toleranceAmount: 0.01m);
 
-        Assert.Contains(res.Lines, l => l.Spec == "S001" && l.MatchStatus == ReconcileMatchStatus.PriceOrAmountDiff);
+        ReconcileLineResult s1Line = Assert.Single(res.Lines, l => l.Spec == "S001");
+        Assert.Equal(ReconcileMatchStatus.PriceOrAmountDiff, s1Line.MatchStatus);
+        Assert.Contains("税率不符(我方 13% vs 供应商 6%)", s1Line.DiffSummary);
         Assert.Contains(res.Lines, l => l.Spec == "S002" && l.MatchStatus == ReconcileMatchStatus.MatchedTolerance);
     }
 

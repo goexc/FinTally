@@ -18,7 +18,8 @@ public sealed record ReconcileInternalRow(
     decimal? UnitPrice,
     decimal? NetAmount,
     decimal? TaxAmount,
-    decimal? GrossAmount);
+    decimal? GrossAmount,
+    decimal? TaxRate = null);
 
 public sealed record ReconcileSupplierRow(
     int SourceRowNo,
@@ -35,7 +36,8 @@ public sealed record ReconcileSupplierRow(
     decimal? UnitPrice,
     decimal? NetAmount,
     decimal? TaxAmount,
-    decimal? GrossAmount);
+    decimal? GrossAmount,
+    decimal? TaxRate = null);
 
 public sealed record ReconcileLineResult(
     ReconcileMatchType MatchType,
@@ -77,7 +79,7 @@ public sealed record ReconciliationResult(
     decimal DiffGrossTotal);
 
 /// <summary>
-/// 供应商格式 A 对账核心引擎。
+/// 供应商标准采购开单（原格式 A）对账核心引擎。
 /// 支持精确键 (单号+引用单号+货品名称+规格) 逐行 HashJoin、缺单号降级匹配、
 /// 零容差/可选尾差容忍（如 ±0.01 元）以及按规格(图号)汇总双视图。
 /// </summary>
@@ -319,6 +321,27 @@ public static class ReconciliationEngine
             }
         }
 
+        // 税率核对（15 列标准采购开单必填税率列，发现不一致或缺失时在差异说明中显式标注）
+        if (supplierRow.TaxRate.HasValue && internalRow.TaxRate.HasValue)
+        {
+            decimal diffTaxRate = FinanceMath.RoundMetric(supplierRow.TaxRate.Value - internalRow.TaxRate.Value);
+            if (diffTaxRate != 0m)
+            {
+                primaryDiffStatus ??= ReconcileMatchStatus.PriceOrAmountDiff;
+                diffs.Add($"税率不符(我方 {FormatTaxRate(internalRow.TaxRate.Value)} vs 供应商 {FormatTaxRate(supplierRow.TaxRate.Value)})");
+            }
+        }
+        else if (!supplierRow.TaxRate.HasValue && internalRow.TaxRate.HasValue)
+        {
+            primaryDiffStatus ??= ReconcileMatchStatus.PriceOrAmountDiff;
+            diffs.Add($"供应商缺失税率(我方 {FormatTaxRate(internalRow.TaxRate.Value)})");
+        }
+        else if (supplierRow.TaxRate.HasValue && !internalRow.TaxRate.HasValue)
+        {
+            primaryDiffStatus ??= ReconcileMatchStatus.PriceOrAmountDiff;
+            diffs.Add($"我方缺失税率(供应商 {FormatTaxRate(supplierRow.TaxRate.Value)})");
+        }
+
         // 独立校验价税合计、非税金额与税额三项（绝不因价税合计在容差内而跳过非税/税额，防止税率错误漏检！）
         decimal? diffGross = null;
         bool hasAnyToleranceDiff = false;
@@ -401,6 +424,8 @@ public static class ReconciliationEngine
             DiffGross: diffGross,
             DiffSummary: summary);
     }
+
+    private static string FormatTaxRate(decimal rate) => $"{FinanceMath.FormatExact(rate * 100m)}%";
 
     private static IReadOnlyList<ReconcileSpecSummary> BuildSpecSummaries(IReadOnlyList<ReconcileLineResult> lines)
     {

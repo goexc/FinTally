@@ -227,7 +227,7 @@ public sealed class Phase2ExcelAndWorkflowIntegrationTests : IDisposable
                 Items:
                 [
                     new FormatAItemRow(1, "公司仓库", "抱箍焊合", "RGV3306010006", "件", 37m,
-                        calc1.ComputedUnitPrice, calc1.NetAmount, calc1.TaxAmount, calc1.GrossAmount,
+                        calc1.ComputedUnitPrice, calc1.NetAmount, 0.13m, calc1.TaxAmount, calc1.GrossAmount,
                         "PV-2026-04-00161", 2.620m, 2.500m, 10.55m, calc1.UnitWeightDeviation)
                 ]),
             new(
@@ -240,7 +240,7 @@ public sealed class Phase2ExcelAndWorkflowIntegrationTests : IDisposable
                 Items:
                 [
                     new FormatAItemRow(1, "公司仓库", "电机支座焊合", "RMV1306030006", "件", 100m,
-                        calc2.ComputedUnitPrice, calc2.NetAmount, calc2.TaxAmount, calc2.GrossAmount,
+                        calc2.ComputedUnitPrice, calc2.NetAmount, 0.13m, calc2.TaxAmount, calc2.GrossAmount,
                         "PV-2026-08-00626", 2.345m, 2.500m, 11.125m, calc2.UnitWeightDeviation)
                 ])
         };
@@ -260,6 +260,7 @@ public sealed class Phase2ExcelAndWorkflowIntegrationTests : IDisposable
         FormatAItemRow i1 = Assert.Single(v1.Items);
         Assert.Equal(0m, i1.UnitWeightDeviation); // 超重归零
         Assert.Equal(863.6062m, i1.NetAmount);
+        Assert.Equal(0.13m, i1.TaxRate);
         Assert.Equal(112.2688m, i1.TaxAmount);
         Assert.Equal(975.8750m, i1.GrossAmount);
 
@@ -269,10 +270,11 @@ public sealed class Phase2ExcelAndWorkflowIntegrationTests : IDisposable
         FormatAItemRow i2 = Assert.Single(v2.Items);
         Assert.Equal(-0.155m, i2.UnitWeightDeviation); // 偏轻为负值
         Assert.Equal(2308.6836m, i2.NetAmount);
+        Assert.Equal(0.13m, i2.TaxRate);
         Assert.Equal(300.1289m, i2.TaxAmount);
         Assert.Equal(2608.8125m, i2.GrossAmount);
 
-        // 顺带验证空白模板生成器生成的两类模板都能被各自解析器干净读取
+        // 顺带验证空白模板生成器生成的两类模板都能被各自解析器干净读取，且不含真实客户名称（脱敏示例数据）
         string matTpl = Path.Combine(_tempDir, "tpl_material.xlsx");
         string purTpl = Path.Combine(_tempDir, "tpl_purchase.xlsx");
         await _templateGenerator.GenerateMaterialTemplateAsync(matTpl);
@@ -281,6 +283,29 @@ public sealed class Phase2ExcelAndWorkflowIntegrationTests : IDisposable
         ParsedMaterialWorkbook matTplParsed = await _materialParser.ParseAsync(matTpl);
         Assert.Equal(2, matTplParsed.Rows.Count);
         Assert.All(matTplParsed.Rows, r => Assert.Null(r.ValidationError));
+        Assert.All(matTplParsed.Rows, r =>
+        {
+            Assert.Contains("示例", r.SupplierRawName);
+            Assert.DoesNotContain("盛祥", r.SupplierRawName);
+            Assert.DoesNotContain("兴伟", r.SupplierRawName);
+            Assert.DoesNotContain("吉昶", r.SupplierRawName);
+        });
+
+        ParsedFormatAWorkbook purStdParsed = await _formatACodec.ParseAsync(purTpl);
+        Assert.Empty(purStdParsed.Warnings);
+        FormatAVoucherBlock stdVoucher = Assert.Single(purStdParsed.Vouchers);
+        Assert.Equal("PK-2026-12-00001", stdVoucher.DocNo);
+        Assert.Contains("示例", stdVoucher.SupplierName);
+        Assert.DoesNotContain("盛祥", stdVoucher.SupplierName);
+        Assert.DoesNotContain("兴伟", stdVoucher.SupplierName);
+        Assert.Equal(2677.0000m, stdVoucher.DeclaredGrossTotal);
+        Assert.Equal(2, stdVoucher.Items.Count);
+        Assert.Equal(-0.04m, stdVoucher.Items[0].UnitWeightDeviation);
+        Assert.Equal(0.13m, stdVoucher.Items[0].TaxRate);
+        Assert.Equal(1477.0000m, stdVoucher.Items[0].GrossAmount);
+        Assert.Equal(0m, stdVoucher.Items[1].UnitWeightDeviation);
+        Assert.Equal(0.13m, stdVoucher.Items[1].TaxRate);
+        Assert.Equal(1200.0000m, stdVoucher.Items[1].GrossAmount);
 
         ParsedPurchaseWorkbook purTplParsed = await _purchaseParser.ParseAsync(purTpl);
         Assert.Single(purTplParsed.Vouchers);
@@ -331,12 +356,14 @@ public sealed class Phase2ExcelAndWorkflowIntegrationTests : IDisposable
             Assert.Equal(matTplClosedXml.Rows[i].AgreedAt, matTplMiniExcel.Rows[i].AgreedAt);
         }
 
-        // 2. 采购开单示例模板：日期单元格 I2 为 Excel 日期类型且格式 yyyy-mm-dd
+        // 2. 标准采购开单示例模板：日期单元格 B2 为 Excel 日期类型且格式 yyyy-mm-dd
         string purTpl = Path.Combine(_tempDir, "std_tpl_purchase.xlsx");
         await _templateGenerator.GeneratePurchaseSampleTemplateAsync(purTpl);
         using (var wb = new XLWorkbook(purTpl))
         {
-            IXLCell dateCell = wb.Worksheets.First().Cell(2, 9);
+            IXLWorksheet ws = wb.Worksheets.First();
+            Assert.Equal("采购开单", ws.Name);
+            IXLCell dateCell = ws.Cell(2, 2);
             Assert.Equal(XLDataType.DateTime, dateCell.DataType);
             Assert.Equal("yyyy-mm-dd", dateCell.Style.NumberFormat.Format);
             Assert.Equal(new DateTime(2026, 12, 18), dateCell.GetDateTime());
@@ -348,7 +375,7 @@ public sealed class Phase2ExcelAndWorkflowIntegrationTests : IDisposable
         [
             new FormatAVoucherBlock(
                 "PK-2026-01-00001", new DateOnly(2026, 1, 1), "估价冲回", "测试厂", "INV-01", 100.0000m,
-                [new FormatAItemRow(1, "公司仓库", "测试件", "SP-01", "件", 10m, 10m, 88.4956m, 11.5044m, 100.0000m, "PV-2026-01-00001", 1.0m, 1.0m, 10.0m, 0m)])
+                [new FormatAItemRow(1, "公司仓库", "测试件", "SP-01", "件", 10m, 10m, 88.4956m, 0.13m, 11.5044m, 100.0000m, "PV-2026-01-00001", 1.0m, 1.0m, 10.0m, 0m)])
         ]);
         using (var wb = new XLWorkbook(formatAPath))
         {
@@ -392,6 +419,10 @@ public sealed class Phase2ExcelAndWorkflowIntegrationTests : IDisposable
             IXLWorksheet ws = wb.Worksheets.First();
             string[] miniHeaders = Enumerable.Range(1, 22).Select(c => ws.Cell(1, c).GetString()).ToArray();
             Assert.Equal(closedHeaders, miniHeaders); // 双通道 22 列表头顺序必须完全一致
+            Assert.Equal("金额(非税/4位)", closedHeaders[17]); // 统一「金额 / 税率 / 税额 / 价税合计」列序
+            Assert.Equal("税率", closedHeaders[18]);
+            Assert.Equal("税额(4位)", closedHeaders[19]);
+            Assert.Equal("价税合计(4位)", closedHeaders[20]);
             Assert.Equal("PK-2026-03-00001", ws.Cell(2, 1).GetString());
             IXLCell dateCell = ws.Cell(2, 2);
             Assert.Equal(XLDataType.DateTime, dateCell.DataType);
@@ -528,19 +559,24 @@ public sealed class Phase2ExcelAndWorkflowIntegrationTests : IDisposable
     [Fact]
     public async Task ExcelNumericColumns_ApplyPerMetricPastelFillsAndFontColors_WithoutBreakingRoundTrip()
     {
-        // 1. 格式 A 导出：验证数量/含税单价/金额/税额/价税合计/送货重量/图纸重量/公斤价/偏差重量各自独立浅色底纹与字色
+        // 1. 标准采购开单导出：验证 15 列（含税率）数量/含税单价/金额/税率/税额/价税合计/送货重量/图纸重量/公斤价/偏差重量各自独立浅色底纹与字色
         string formatAPath = Path.Combine(_tempDir, "colored_format_a.xlsx");
         await _formatACodec.ExportAsync(formatAPath,
         [
             new FormatAVoucherBlock(
                 "PK-2026-01-00099", new DateOnly(2026, 1, 10), "估价冲回", "测试厂", "INV-99", 100.0000m,
-                [new FormatAItemRow(1, "公司仓库", "抱箍焊合", "SP-99", "件", 10m, 10m, 88.4956m, 11.5044m, 100.0000m, "PV-2026-01-00009", 1.2m, 1.5m, 10.0m, -0.3m)])
+                [new FormatAItemRow(1, "公司仓库", "抱箍焊合", "SP-99", "件", 10m, 10m, 88.4956m, 0.13m, 11.5044m, 100.0000m, "PV-2026-01-00009", 1.2m, 1.5m, 10.0m, -0.3m)])
         ]);
 
         using (var wb = new XLWorkbook(formatAPath))
         {
             IXLWorksheet ws = wb.Worksheets.First();
-            // 表头第 4 行 & 数据第 5 行 & 合计第 6 行
+            // 表头第 4 行 & 数据第 5 行 & 合计第 6 行（按「含税单价 / 金额 / 税率 / 税额 / 价税合计」排列）
+            Assert.Equal("金额", ws.Cell(4, 7).GetString());
+            Assert.Equal("税率", ws.Cell(4, 8).GetString());
+            Assert.Equal("税额", ws.Cell(4, 9).GetString());
+            Assert.Equal("价税合计", ws.Cell(4, 10).GetString());
+
             Assert.Equal(XLColor.FromHtml("#E0F2FE"), ws.Cell(4, 5).Style.Fill.BackgroundColor);  // 数量表头
             Assert.Equal(XLColor.FromHtml("#F0F9FF"), ws.Cell(5, 5).Style.Fill.BackgroundColor);  // 数量数据
             Assert.Equal(XLColor.FromHtml("#0369A1"), ws.Cell(5, 5).Style.Font.FontColor);
@@ -551,27 +587,30 @@ public sealed class Phase2ExcelAndWorkflowIntegrationTests : IDisposable
             Assert.Equal(XLColor.FromHtml("#F5F3FF"), ws.Cell(5, 7).Style.Fill.BackgroundColor);  // 金额(非税)
             Assert.Equal(XLColor.FromHtml("#6D28D9"), ws.Cell(5, 7).Style.Font.FontColor);
 
-            Assert.Equal(XLColor.FromHtml("#ECFEFF"), ws.Cell(5, 8).Style.Fill.BackgroundColor);  // 税额
-            Assert.Equal(XLColor.FromHtml("#0E7490"), ws.Cell(5, 8).Style.Font.FontColor);
+            Assert.Equal(XLColor.FromHtml("#F8FAFC"), ws.Cell(5, 8).Style.Fill.BackgroundColor);  // 税率
 
-            Assert.Equal(XLColor.FromHtml("#EFF6FF"), ws.Cell(5, 9).Style.Fill.BackgroundColor);  // 价税合计
-            Assert.Equal(XLColor.FromHtml("#1D4ED8"), ws.Cell(5, 9).Style.Font.FontColor);
-            Assert.True(ws.Cell(5, 9).Style.Font.Bold);
+            Assert.Equal(XLColor.FromHtml("#ECFEFF"), ws.Cell(5, 9).Style.Fill.BackgroundColor);  // 税额
+            Assert.Equal(XLColor.FromHtml("#0E7490"), ws.Cell(5, 9).Style.Font.FontColor);
 
-            Assert.Equal(XLColor.FromHtml("#ECFDF5"), ws.Cell(5, 11).Style.Fill.BackgroundColor); // 送货重量
-            Assert.Equal(XLColor.FromHtml("#ECFDF5"), ws.Cell(5, 12).Style.Fill.BackgroundColor); // 图纸重量
-            Assert.Equal(XLColor.FromHtml("#FEFCE8"), ws.Cell(5, 13).Style.Fill.BackgroundColor); // 公斤价
-            Assert.Equal(XLColor.FromHtml("#F0FDFA"), ws.Cell(5, 14).Style.Fill.BackgroundColor); // 送货-图纸偏差
+            Assert.Equal(XLColor.FromHtml("#EFF6FF"), ws.Cell(5, 10).Style.Fill.BackgroundColor); // 价税合计
+            Assert.Equal(XLColor.FromHtml("#1D4ED8"), ws.Cell(5, 10).Style.Font.FontColor);
+            Assert.True(ws.Cell(5, 10).Style.Font.Bold);
 
-            Assert.Equal(XLColor.FromHtml("#DBEAFE"), ws.Cell(6, 9).Style.Fill.BackgroundColor);  // 合计行价税合计
+            Assert.Equal(XLColor.FromHtml("#ECFDF5"), ws.Cell(5, 12).Style.Fill.BackgroundColor); // 送货重量
+            Assert.Equal(XLColor.FromHtml("#ECFDF5"), ws.Cell(5, 13).Style.Fill.BackgroundColor); // 图纸重量
+            Assert.Equal(XLColor.FromHtml("#FEFCE8"), ws.Cell(5, 14).Style.Fill.BackgroundColor); // 公斤价
+            Assert.Equal(XLColor.FromHtml("#F0FDFA"), ws.Cell(5, 15).Style.Fill.BackgroundColor); // 送货-图纸偏差
+
+            Assert.Equal(XLColor.FromHtml("#DBEAFE"), ws.Cell(6, 10).Style.Fill.BackgroundColor); // 合计行价税合计
         }
 
         // 回读依然零预警无损
         ParsedFormatAWorkbook parsedA = await _formatACodec.ParseAsync(formatAPath);
         Assert.Empty(parsedA.Warnings);
         Assert.Equal(100.0000m, Assert.Single(parsedA.Vouchers).DeclaredGrossTotal);
+        Assert.Equal(0.13m, parsedA.Vouchers[0].Items[0].TaxRate);
 
-        // 2. 财务核算平铺汇总表（ClosedXML 通道）：10 个数值列配色正确
+        // 2. 财务核算平铺汇总表（ClosedXML 通道）：10 个数值列配色正确且按「金额 / 税率 / 税额 / 价税合计」统一顺序
         var flatExporter = new AccountingFlatExcelExporter();
         string flatPath = Path.Combine(_tempDir, "colored_flat.xlsx");
         await flatExporter.ExportAsync(
@@ -593,11 +632,13 @@ public sealed class Phase2ExcelAndWorkflowIntegrationTests : IDisposable
             Assert.Equal(XLColor.FromHtml("#F0FDFA"), ws.Cell(2, 14).Style.Fill.BackgroundColor); // 偏差
             Assert.Equal(XLColor.FromHtml("#FEFCE8"), ws.Cell(2, 16).Style.Fill.BackgroundColor); // 公斤/固定价
             Assert.Equal(XLColor.FromHtml("#FFF3E6"), ws.Cell(2, 17).Style.Fill.BackgroundColor); // 含税单价
-            Assert.Equal(XLColor.FromHtml("#F8FAFC"), ws.Cell(2, 18).Style.Fill.BackgroundColor); // 税率
-            Assert.Equal(XLColor.FromHtml("#F5F3FF"), ws.Cell(2, 19).Style.Fill.BackgroundColor); // 非税金额
+            Assert.Equal(XLColor.FromHtml("#F5F3FF"), ws.Cell(2, 18).Style.Fill.BackgroundColor); // 非税金额
+            Assert.Equal(XLColor.FromHtml("#F8FAFC"), ws.Cell(2, 19).Style.Fill.BackgroundColor); // 税率
             Assert.Equal(XLColor.FromHtml("#ECFEFF"), ws.Cell(2, 20).Style.Fill.BackgroundColor); // 税额
             Assert.Equal(XLColor.FromHtml("#EFF6FF"), ws.Cell(2, 21).Style.Fill.BackgroundColor); // 价税合计
             Assert.True(ws.Cell(2, 21).Style.Font.Bold);
+            Assert.Equal(88.4956m, (decimal)ws.Cell(3, 18).GetDouble()); // 合计行非税金额在第 18 列
+            Assert.True(ws.Cell(3, 19).IsEmpty()); // 合计行税率列留空
         }
 
         // 3. 物料与采购模板：数值列着色正确且可干净解析
@@ -617,12 +658,131 @@ public sealed class Phase2ExcelAndWorkflowIntegrationTests : IDisposable
         using (var wb = new XLWorkbook(purTpl))
         {
             IXLWorksheet ws = wb.Worksheets.First();
-            Assert.Equal(XLColor.FromHtml("#F0F9FF"), ws.Cell(7, 5).Style.Fill.BackgroundColor);  // 数量
-            Assert.Equal(XLColor.FromHtml("#FFF3E6"), ws.Cell(7, 6).Style.Fill.BackgroundColor);  // 单价
-            Assert.Equal(XLColor.FromHtml("#F8FAFC"), ws.Cell(7, 7).Style.Fill.BackgroundColor);  // 税率
-            Assert.Equal(XLColor.FromHtml("#ECFEFF"), ws.Cell(7, 8).Style.Fill.BackgroundColor);  // 税款
-            Assert.Equal(XLColor.FromHtml("#F5F3FF"), ws.Cell(7, 9).Style.Fill.BackgroundColor);  // 货款
+            // 标准采购开单模板：第 5 行首条明细与第 7 行合计行着色符合 15 列指标色板
+            Assert.Equal(XLColor.FromHtml("#F0F9FF"), ws.Cell(5, 5).Style.Fill.BackgroundColor);  // 数量
+            Assert.Equal(XLColor.FromHtml("#FFF3E6"), ws.Cell(5, 6).Style.Fill.BackgroundColor);  // 含税单价
+            Assert.Equal(XLColor.FromHtml("#F5F3FF"), ws.Cell(5, 7).Style.Fill.BackgroundColor);  // 金额(非税)
+            Assert.Equal(XLColor.FromHtml("#F8FAFC"), ws.Cell(5, 8).Style.Fill.BackgroundColor);  // 税率
+            Assert.Equal(XLColor.FromHtml("#ECFEFF"), ws.Cell(5, 9).Style.Fill.BackgroundColor);  // 税额
+            Assert.Equal(XLColor.FromHtml("#EFF6FF"), ws.Cell(5, 10).Style.Fill.BackgroundColor); // 价税合计
+            Assert.Equal(XLColor.FromHtml("#ECFDF5"), ws.Cell(5, 12).Style.Fill.BackgroundColor); // 送货重量
+            Assert.Equal(XLColor.FromHtml("#ECFDF5"), ws.Cell(5, 13).Style.Fill.BackgroundColor); // 图纸重量
+            Assert.Equal(XLColor.FromHtml("#FEFCE8"), ws.Cell(5, 14).Style.Fill.BackgroundColor); // 公斤价
+            Assert.Equal(XLColor.FromHtml("#F0FDFA"), ws.Cell(5, 15).Style.Fill.BackgroundColor); // 偏差重量
+            Assert.Equal(XLColor.FromHtml("#DBEAFE"), ws.Cell(7, 10).Style.Fill.BackgroundColor); // 合计行价税合计
         }
+    }
+
+    [Fact]
+    public async Task ExportedTemplates_AndStandardVoucher_SetAdequateColumnWidthsForStoredStrings()
+    {
+        // 1. 物料价格表模板：验证 15 列宽度充分适配中英文表头、日期、长文本及留空备注列
+        string matTpl = Path.Combine(_tempDir, "width_mat_tpl.xlsx");
+        await _templateGenerator.GenerateMaterialTemplateAsync(matTpl);
+        using (var wb = new XLWorkbook(matTpl))
+        {
+            IXLWorksheet ws = wb.Worksheets.First();
+            Assert.True(ws.Column(2).Width >= 14, "下发日期列宽应容纳 YYYY-MM-DD");
+            Assert.True(ws.Column(3).Width >= 28, "供应商列宽应容纳工商全称");
+            Assert.True(ws.Column(4).Width >= 22, "货品名称列宽应容纳典型物料名");
+            Assert.True(ws.Column(5).Width >= 24, "规格型号列宽应容纳长图号");
+            Assert.True(ws.Column(6).Width >= 16, "图纸重量/kg 表头不应截断");
+            Assert.True(ws.Column(7).Width >= 18, "批准价格元/kg 表头不应截断");
+            Assert.True(ws.Column(8).Width >= 14, "起始日期列宽应容纳 YYYY-MM-DD");
+            Assert.True(ws.Column(9).Width >= 14, "终止日期列宽应容纳 YYYY-MM-DD");
+            Assert.True(ws.Column(10).Width >= 24, "价格备注列宽应留足空间");
+            Assert.True(ws.Column(11).Width >= 22, "「供应商  是否同意」表头不应截断");
+            Assert.True(ws.Column(12).Width >= 14, "同意时间列宽应容纳 YYYY-MM-DD");
+            Assert.True(ws.Column(13).Width >= 20, "留空的确认备注列不应被缩窄");
+            Assert.True(ws.Column(15).Width >= 14, "计价方式列宽应容纳中文表头与选项");
+        }
+
+        // 2. 标准采购开单模板：验证 15 列基础最小列宽适配各字段典型长度
+        string purTpl = Path.Combine(_tempDir, "width_pur_tpl.xlsx");
+        await _templateGenerator.GeneratePurchaseSampleTemplateAsync(purTpl);
+        using (var wb = new XLWorkbook(purTpl))
+        {
+            IXLWorksheet ws = wb.Worksheets.First();
+            Assert.True(ws.Column(1).Width >= 14);  // 仓库名称 / 单据类型
+            Assert.True(ws.Column(2).Width >= 22);  // 货品名称
+            Assert.True(ws.Column(3).Width >= 24);  // 规格
+            Assert.True(ws.Column(6).Width >= 15);  // 含税单价
+            Assert.True(ws.Column(7).Width >= 17);  // 金额
+            Assert.True(ws.Column(8).Width >= 10);  // 税率
+            Assert.True(ws.Column(9).Width >= 15);  // 税额
+            Assert.True(ws.Column(10).Width >= 18); // 价税合计
+            Assert.True(ws.Column(11).Width >= 21); // 引用单号
+            Assert.True(ws.Column(12).Width >= 13); // 送货重量
+            Assert.True(ws.Column(15).Width >= 14); // 送货重量-图纸重量
+        }
+
+        // 3. 长字符串场景：标准采购开单导出应按实际字符宽度自动扩展列宽（受上限约束）且保持无损回读
+        string longPath = Path.Combine(_tempDir, "width_long_voucher.xlsx");
+        await _formatACodec.ExportAsync(longPath,
+        [
+            new FormatAVoucherBlock(
+                DocNo: "PK-2026-12-0000888",
+                DocDate: new DateOnly(2026, 12, 22),
+                DocType: "估价冲回",
+                SupplierName: "示例华东精密重型装备制造科技股份有限公司",
+                InvoiceNo: "INV-20261222-0001/INV-20261222-0002",
+                DeclaredGrossTotal: 12345678.9012m,
+                Items:
+                [
+                    new FormatAItemRow(
+                        SourceRowNo: 1,
+                        WarehouseName: "第一原料成品综合立体库",
+                        MaterialName: "重型不锈钢防震支座加强总成焊合件",
+                        Spec: "DEMO-SPEC-2026-REV03-LONG-00099",
+                        Unit: "件",
+                        Quantity: 10000m,
+                        TaxInclusiveUnitPrice: 1234.56789012m,
+                        NetAmount: 10925379.5586m,
+                        TaxRate: 0.13m,
+                        TaxAmount: 1420299.3426m,
+                        GrossAmount: 12345678.9012m,
+                        RefDocNo: "PV-2026-12-000012345678",
+                        DeliveryWeight: 123.456m,
+                        DrawingWeight: 125.000m,
+                        PricePerKg: 10.000m,
+                        UnitWeightDeviation: -1.544m)
+                ])
+        ]);
+
+        using (var wb = new XLWorkbook(longPath))
+        {
+            IXLWorksheet ws = wb.Worksheets.First();
+            Assert.True(ws.Column(1).Width > 14, "长仓库名称应自动扩宽第 1 列");
+            Assert.True(ws.Column(2).Width > 22, "长货品名称应自动扩宽第 2 列");
+            Assert.True(ws.Column(3).Width > 24, "长规格编号应自动扩宽第 3 列");
+            Assert.True(ws.Column(3).Width <= 40, "列宽不应超出上限");
+            Assert.True(ws.Column(11).Width > 21, "长引用单号应自动扩宽第 11 列");
+            Assert.True(ws.Column(6).Width + ws.Column(7).Width + ws.Column(8).Width + ws.Column(9).Width >= 57, "供应商合并区总宽应容纳长公司全称");
+        }
+
+        ParsedFormatAWorkbook reparsed = await _formatACodec.ParseAsync(longPath);
+        Assert.Empty(reparsed.Warnings);
+        Assert.Single(reparsed.Vouchers);
+        Assert.Equal(0.13m, reparsed.Vouchers[0].Items[0].TaxRate);
+
+        // 4. 校验缺少必填「税率」列的旧 14 列文件会被显式拦截提示
+        string missingTaxPath = Path.Combine(_tempDir, "missing_tax_col.xlsx");
+        using (var wb = new XLWorkbook())
+        {
+            IXLWorksheet ws = wb.Worksheets.Add("采购开单");
+            ws.Cell(1, 1).Value = "采购开单";
+            ws.Cell(2, 1).Value = "日期"; ws.Cell(2, 2).Value = "2026-12-22";
+            ws.Cell(2, 5).Value = "单号"; ws.Cell(2, 6).Value = "PK-2026-12-00099";
+            ws.Cell(3, 5).Value = "供应商"; ws.Cell(3, 6).Value = "示例厂";
+            string[] legacyCols = ["仓库名称", "货品名称", "规格", "单位", "数量", "含税单价", "金额", "税额", "价税合计", "引用单号"];
+            for (int c = 0; c < legacyCols.Length; c++) ws.Cell(4, c + 1).Value = legacyCols[c];
+            ws.Cell(5, 1).Value = "示例仓库"; ws.Cell(5, 2).Value = "测试件"; ws.Cell(5, 3).Value = "S1"; ws.Cell(5, 4).Value = "件"; ws.Cell(5, 5).Value = 10m;
+            wb.SaveAs(missingTaxPath);
+        }
+
+        ParsedFormatAWorkbook missingTaxParsed = await _formatACodec.ParseAsync(missingTaxPath);
+        Assert.Empty(missingTaxParsed.Vouchers);
+        Assert.Contains(missingTaxParsed.Warnings, w => w.Contains("缺少必填「税率」列"));
     }
 
     private static void CreateAttachment1MultiVoucherWorkbook(string path)

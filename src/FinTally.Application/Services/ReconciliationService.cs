@@ -9,8 +9,8 @@ using FinTally.Domain.ValueObjects;
 namespace FinTally.Application.Services;
 
 /// <summary>
-/// 供应商交货明细（格式 A）对账编排服务：
-/// 1. 自动预检供应商格式 A 文件并推断供应商与日期起止范围；
+/// 供应商交货明细（标准采购开单格式）对账编排服务：
+/// 1. 自动预检供应商标准采购开单文件并推断供应商与日期起止范围；
 /// 2. 执行精确键逐行 HashJoin + 缺单号降级匹配 + 按规格汇总双视图比对；
 /// 3. 持久化对账会话底稿；
 /// 4. 支持「确认核销锁定」(is_locked = 1) 并自动回写单据发票号；
@@ -125,7 +125,8 @@ public sealed class ReconciliationService
                     UnitPrice: item.TaxInclusiveUnitPrice,
                     NetAmount: item.NetAmount,
                     TaxAmount: item.TaxAmount,
-                    GrossAmount: item.GrossAmount));
+                    GrossAmount: item.GrossAmount,
+                    TaxRate: item.TaxRate));
             }
         }
 

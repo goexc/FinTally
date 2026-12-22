@@ -155,7 +155,7 @@ public sealed class ThirdPartyVoucherBlockParser : IThirdPartyPurchaseParser
 
             if (allVouchers.Count == 0)
             {
-                fileWarnings.Add("未在工作簿中识别到任何「采购开单」单据区块，请确认文件格式符合第三方采购开单模板。");
+                fileWarnings.Add("未在工作簿中识别到任何「采购开单」单据区块，请确认文件格式符合第三方采购开单规范。");
             }
 
             return new ParsedPurchaseWorkbook(

@@ -661,6 +661,7 @@ public sealed class PurchaseRepository : IPurchaseRepository
                         Quantity: FinanceMath.FromScaled6(r.QuantityScaled6),
                         TaxInclusiveUnitPrice: computedUnitPrice,
                         NetAmount: FinanceMath.FromScaled4Nullable(r.NetAmountScaled4),
+                        TaxRate: FinanceMath.FromScaled6Nullable(r.AppliedTaxRateScaled6),
                         TaxAmount: FinanceMath.FromScaled4Nullable(r.TaxAmountScaled4),
                         GrossAmount: FinanceMath.FromScaled4Nullable(r.GrossAmountScaled4),
                         RefDocNo: r.RefDocNo,
@@ -953,6 +954,7 @@ public sealed class PurchaseRepository : IPurchaseRepository
                        pc.applied_drawing_weight_scaled6 AS DrawingWeightScaled6,
                        pc.unit_weight_deviation_scaled6 AS UnitWeightDeviationScaled6,
                        pc.computed_unit_price_exact AS ComputedUnitPriceExact,
+                       pc.applied_tax_rate_scaled6 AS AppliedTaxRateScaled6,
                        pc.net_amount_scaled4 AS NetAmountScaled4,
                        pc.tax_amount_scaled4 AS TaxAmountScaled4,
                        pc.gross_amount_scaled4 AS GrossAmountScaled4
@@ -995,7 +997,8 @@ public sealed class PurchaseRepository : IPurchaseRepository
                 UnitPrice: unitPrice,
                 NetAmount: FinanceMath.FromScaled4Nullable(r.NetAmountScaled4),
                 TaxAmount: FinanceMath.FromScaled4Nullable(r.TaxAmountScaled4),
-                GrossAmount: FinanceMath.FromScaled4Nullable(r.GrossAmountScaled4));
+                GrossAmount: FinanceMath.FromScaled4Nullable(r.GrossAmountScaled4),
+                TaxRate: FinanceMath.FromScaled6Nullable(r.AppliedTaxRateScaled6));
         }).ToList();
     }
 
@@ -1013,6 +1016,7 @@ public sealed class PurchaseRepository : IPurchaseRepository
         public long? DrawingWeightScaled6 { get; set; }
         public long? UnitWeightDeviationScaled6 { get; set; }
         public string? ComputedUnitPriceExact { get; set; }
+        public long? AppliedTaxRateScaled6 { get; set; }
         public long? NetAmountScaled4 { get; set; }
         public long? TaxAmountScaled4 { get; set; }
         public long? GrossAmountScaled4 { get; set; }

@@ -13,7 +13,7 @@ namespace FinTally.Application.Services;
 /// 1. 内存构建「供应商 + 规格型号」价格索引，杜绝 N+1 查询，支持 10 万行秒级批量核算；
 /// 2. 按引用单号「年度-月份」优先匹配价格有效区间（缺失时回退单据日期），生成不可变核算快照；
 /// 3. 自动跳过已核销锁定 (is_locked = 1) 记录，防止修改历史确认账目；
-/// 4. 支持缺重补录自动重算、冲突价格人工裁决及平铺/格式 A 双模式导出。
+/// 4. 支持缺重补录自动重算、冲突价格人工裁决及平铺/标准采购开单双模式导出。
 /// </summary>
 public sealed class AccountingService
 {
@@ -394,7 +394,7 @@ public sealed class AccountingService
         await _auditLogRepository.AppendAsync(
             "EXPORT_ACCOUNTING_FORMAT_A",
             Path.GetFileName(outputPath),
-            $"按格式 A 导出财务核算单据 {vouchers.Count} 张（{itemCount} 行）",
+            $"导出财务核算标准采购开单 {vouchers.Count} 张（{itemCount} 行）",
             ct);
 
         return (vouchers.Count, itemCount);

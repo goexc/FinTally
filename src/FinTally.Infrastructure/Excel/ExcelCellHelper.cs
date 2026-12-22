@@ -352,4 +352,202 @@ internal static class ExcelCellHelper
 
         return null;
     }
+
+    /// <summary>
+    /// 估算字符串在 Excel 单元格中的显示列宽（按全角中文/CJK 字符 2.15、宽 ASCII 1.15、常规字符 1.0 计权，
+    /// 结合加粗系数与单元格留白，支持多行文本取最宽行）。
+    /// </summary>
+    public static double EstimateTextDisplayWidth(string? text, bool isBold = false, double horizontalPadding = 3.2)
+    {
+        if (string.IsNullOrEmpty(text))
+        {
+            return 0;
+        }
+
+        double maxLineWidth = 0;
+        string[] lines = text.Split(["\r\n", "\n"], StringSplitOptions.None);
+        foreach (string line in lines)
+        {
+            double lineWidth = 0;
+            foreach (char ch in line)
+            {
+                if (IsEastAsianWideChar(ch))
+                {
+                    lineWidth += 2.15;
+                }
+                else if (ch is (>= 'A' and <= 'Z') or '@' or '%' or '¥')
+                {
+                    lineWidth += 1.15;
+                }
+                else
+                {
+                    lineWidth += 1.0;
+                }
+            }
+
+            if (lineWidth > maxLineWidth)
+            {
+                maxLineWidth = lineWidth;
+            }
+        }
+
+        if (maxLineWidth <= 0)
+        {
+            return 0;
+        }
+
+        double scaled = isBold ? maxLineWidth * 1.08 : maxLineWidth;
+        return scaled + horizontalPadding;
+    }
+
+    /// <summary>
+    /// 结合各列业务语义最小列宽与单元格实际显示字符串长度，为工作表设置合理的列宽：
+    /// 1. 保留各列针对典型业务数据的最小可用宽度（避免空列或短示例值导致模板过窄）；
+    /// 2. 自动根据中英文表头、格式化数值、日期及合并表头内容向上扩展列宽，避免截断或出现 ###；
+    /// 3. 通过最大列宽上限防止超长异常备注无限撑宽工作表。
+    /// </summary>
+    public static void ApplyAdaptiveColumnWidths(
+        IXLWorksheet ws,
+        IReadOnlyList<double> minWidths,
+        IReadOnlyList<double> maxWidths,
+        int maxSampleRows = 2000)
+    {
+        int colCount = minWidths.Count;
+        if (colCount == 0)
+        {
+            return;
+        }
+
+        var widths = new double[colCount];
+        for (int c = 0; c < colCount; c++)
+        {
+            widths[c] = minWidths[c];
+        }
+
+        IXLRange? used = ws.RangeUsed();
+        if (used is not null)
+        {
+            int firstRow = used.FirstRow().RowNumber();
+            int lastRow = Math.Min(used.LastRow().RowNumber(), firstRow + maxSampleRows - 1);
+
+            for (int r = firstRow; r <= lastRow; r++)
+            {
+                for (int c = 1; c <= colCount; c++)
+                {
+                    IXLCell cell = ws.Cell(r, c);
+                    if (cell.IsEmpty())
+                    {
+                        continue;
+                    }
+
+                    bool isBold = cell.Style.Font.Bold;
+                    string displayText = GetDisplayTextForWidth(cell);
+                    if (string.IsNullOrEmpty(displayText))
+                    {
+                        continue;
+                    }
+
+                    double required = RoundUpHalf(EstimateTextDisplayWidth(displayText, isBold));
+
+                    if (cell.IsMerged())
+                    {
+                        IXLRange merged = cell.MergedRange();
+                        if (!cell.Address.Equals(merged.FirstCell().Address))
+                        {
+                            continue;
+                        }
+
+                        int spanStart = Math.Max(1, merged.FirstColumn().ColumnNumber());
+                        int spanEnd = Math.Min(colCount, merged.LastColumn().ColumnNumber());
+                        int spanCols = spanEnd - spanStart + 1;
+
+                        // 跨整表的居中大标题不用于撑宽明细列
+                        if (spanCols >= colCount)
+                        {
+                            continue;
+                        }
+
+                        double spanCurrent = 0;
+                        double spanRemainingCap = 0;
+                        for (int sc = spanStart; sc <= spanEnd; sc++)
+                        {
+                            spanCurrent += widths[sc - 1];
+                            spanRemainingCap += Math.Max(0, maxWidths[sc - 1] - widths[sc - 1]);
+                        }
+
+                        if (required > spanCurrent && spanRemainingCap > 0)
+                        {
+                            double needed = Math.Min(required - spanCurrent, spanRemainingCap);
+                            for (int sc = spanStart; sc <= spanEnd; sc++)
+                            {
+                                double cap = Math.Max(0, maxWidths[sc - 1] - widths[sc - 1]);
+                                if (cap <= 0) continue;
+                                double add = needed * (cap / spanRemainingCap);
+                                widths[sc - 1] = Math.Min(maxWidths[sc - 1], RoundUpHalf(widths[sc - 1] + add));
+                            }
+                        }
+                    }
+                    else
+                    {
+                        double clamped = Math.Min(maxWidths[c - 1], required);
+                        if (clamped > widths[c - 1])
+                        {
+                            widths[c - 1] = clamped;
+                        }
+                    }
+                }
+            }
+        }
+
+        for (int c = 0; c < colCount; c++)
+        {
+            ws.Column(c + 1).Width = widths[c];
+        }
+    }
+
+    private static string GetDisplayTextForWidth(IXLCell cell)
+    {
+        if (cell.IsEmpty())
+        {
+            return string.Empty;
+        }
+
+        return cell.DataType switch
+        {
+            XLDataType.DateTime => cell.GetDateTime().ToString(IsoDateFormat, CultureInfo.InvariantCulture),
+            XLDataType.Number => FormatNumberForWidth(cell),
+            XLDataType.Text => cell.GetString(),
+            XLDataType.Boolean => cell.GetBoolean() ? "TRUE" : "FALSE",
+            _ => cell.GetFormattedString(CultureInfo.InvariantCulture)
+        };
+    }
+
+    private static string FormatNumberForWidth(IXLCell cell)
+    {
+        try
+        {
+            string formatted = cell.GetFormattedString(CultureInfo.InvariantCulture);
+            if (!string.IsNullOrWhiteSpace(formatted))
+            {
+                return formatted;
+            }
+        }
+        catch
+        {
+            // 格式串无法由 ClosedXML 格式化时回退精确数值文本
+        }
+
+        return ReadText(cell);
+    }
+
+    private static bool IsEastAsianWideChar(char ch) =>
+        ch is (>= '\u2E80' and <= '\u9FFF')
+            or (>= '\uAC00' and <= '\uD7AF')
+            or (>= '\uF900' and <= '\uFAFF')
+            or (>= '\uFE10' and <= '\uFE6F')
+            or (>= '\uFF00' and <= '\uFF60')
+            or (>= '\uFFE0' and <= '\uFFE6')
+            or (>= '\u3000' and <= '\u303F');
+
+    private static double RoundUpHalf(double value) => Math.Ceiling(value * 2.0) / 2.0;
 }

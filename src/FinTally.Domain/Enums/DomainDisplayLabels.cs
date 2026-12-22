@@ -128,7 +128,7 @@ public static class DomainDisplayLabels
     {
         "IMPORT_PURCHASE" => "采购开单导入",
         "REVERT_BATCH" => "撤销采购批次",
-        "EXPORT_FORMAT_A" => "导出格式A",
+        "EXPORT_FORMAT_A" => "导出标准采购开单",
         "IMPORT_MATERIAL" => "物料价格导入",
         "MATERIAL_RULE_UPDATE" => "编辑价格规则",
         "MATERIAL_RULE_VOID" => "作废价格规则",
@@ -140,7 +140,7 @@ public static class DomainDisplayLabels
         "BATCH_UPDATE_WEIGHT" => "批量补录重量",
         "UPDATE_INVOICE" => "更新发票号",
         "MANUAL_PRICE_RESOLVE" => "人工裁决价格",
-        "EXPORT_ACCOUNTING_FORMAT_A" => "核算导出格式A",
+        "EXPORT_ACCOUNTING_FORMAT_A" => "核算导出标准采购开单",
         "EXPORT_ACCOUNTING_FLAT" => "导出核算汇总",
         "RECONCILE_RUN" => "执行供应商对账",
         "RECONCILE_CONFIRM" => "确认核销锁定",

@@ -213,7 +213,7 @@ public sealed record MaterialPriceRuleView(
     public string PricingModeDisplay => PricingMode.ToDisplayText();
 }
 
-// ==================== 格式 A 导出与读取模型 ====================
+// ==================== 标准采购开单（原格式 A）导出与读取模型 ====================
 
 public sealed record FormatAVoucherBlock(
     string DocNo,
@@ -233,6 +233,7 @@ public sealed record FormatAItemRow(
     decimal Quantity,
     decimal? TaxInclusiveUnitPrice,
     decimal? NetAmount,
+    decimal? TaxRate,
     decimal? TaxAmount,
     decimal? GrossAmount,
     string RefDocNo,

@@ -237,9 +237,9 @@ public sealed class AuditRemediationIntegrationTests : IDisposable
             ws.Cell(2, 6).Value = "单号"; ws.Cell(2, 7).Value = "PK-2026-12-00502";
             ws.Cell(2, 10).Value = "发票号"; /* Cell(2,11) 留空 */
             ws.Cell(3, 1).Value = "单据类型"; /* Cell(3,2) 留空 */ ws.Cell(3, 6).Value = "供应商"; ws.Cell(3, 7).Value = "诸城市测试机械有限公司";
-            string[] cols = ["仓库名称", "货品名称", "规格", "单位", "数量", "含税单价", "金额", "税额", "价税合计", "引用单号", "送货重量", "图纸重量", "公斤价", "送货重量-图纸重量"];
+            string[] cols = ["仓库名称", "货品名称", "规格", "单位", "数量", "含税单价", "金额", "税率", "税额", "价税合计", "引用单号", "送货重量", "图纸重量", "公斤价", "送货重量-图纸重量"];
             for (int c = 0; c < cols.Length; c++) ws.Cell(4, c + 1).Value = cols[c];
-            ws.Cell(5, 1).Value = "公司仓库"; ws.Cell(5, 2).Value = "件B"; ws.Cell(5, 3).Value = "S2"; ws.Cell(5, 4).Value = "件"; ws.Cell(5, 5).Value = "数量错误文本"; ws.Cell(5, 10).Value = "PV-2026-12-00002";
+            ws.Cell(5, 1).Value = "公司仓库"; ws.Cell(5, 2).Value = "件B"; ws.Cell(5, 3).Value = "S2"; ws.Cell(5, 4).Value = "件"; ws.Cell(5, 5).Value = "数量错误文本"; ws.Cell(5, 8).Value = "13%"; ws.Cell(5, 11).Value = "PV-2026-12-00002";
             wb.SaveAs(badQtyFormatA);
         }
 
@@ -426,7 +426,7 @@ public sealed class AuditRemediationIntegrationTests : IDisposable
         [
             new FormatAVoucherBlock("PK-2026-12-00901", new DateOnly(2026, 12, 3), "估价冲回", "诸城市吉昶机械有限公司", "INV-999", 200.0000m,
             [
-                new FormatAItemRow(1, "公司仓库", "解锁测试件", "UNL-001", "件", 10m, 20m, 176.9912m, 23.0088m, 200.0000m, "PV-2026-06-00901", 2.0m, 2.0m, 10.0m, 0m)
+                new FormatAItemRow(1, "公司仓库", "解锁测试件", "UNL-001", "件", 10m, 20m, 176.9912m, 0.13m, 23.0088m, 200.0000m, "PV-2026-06-00901", 2.0m, 2.0m, 10.0m, 0m)
             ])
         ]);
 
