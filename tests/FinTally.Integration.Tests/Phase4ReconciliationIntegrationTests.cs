@@ -97,9 +97,9 @@ public sealed class Phase4ReconciliationIntegrationTests : IDisposable
         Assert.Equal(3, calcSummary.CalculatedCount);
 
         // 4. 构造供应商回传的格式 A 文件（带发票号 16269241）：
-        //    行 1：完全一致（975.8750）
-        //    行 2：价税合计尾差 +0.0050 元（2608.8175 vs 我方 2608.8125）-> 在 ±0.01 容差内
-        //    行 3：数量不符（12 vs 我方 10）-> QtyDiff
+        //    行 1：完全一致（976.06）
+        //    行 2：价税合计尾差 +0.01 元（2616.01 vs 我方 2616.00）-> 在 ±0.01 容差内
+        //    行 3：数量不符（12 vs 我方 10）且税率不符（9% vs 13%）-> QtyDiff
         //    行 4：供应商多出 -> SupplierOnly
         string supplierFormatA = Path.Combine(_tempDir, "supplier_format_a.xlsx");
         await _formatACodec.ExportAsync(supplierFormatA,
@@ -110,13 +110,13 @@ public sealed class Phase4ReconciliationIntegrationTests : IDisposable
                 DocType: "估价冲回",
                 SupplierName: "诸城市吉昶机械有限公司",
                 InvoiceNo: "16269241",
-                DeclaredGrossTotal: 975.8750m + 2608.8175m + 172.8000m + 50.0000m,
+                DeclaredGrossTotal: 976.06m + 2616.01m + 172.80m + 50.00m,
                 Items:
                 [
-                    new FormatAItemRow(1, "公司仓库", "抱箍焊合", "SPEC-A", "件", 37m, 26.375m, 863.6062m, 0.13m, 112.2688m, 975.8750m, "PV-2026-04-00161", 2.620m, 2.500m, 10.55m, 0m),
-                    new FormatAItemRow(2, "公司仓库", "抱箍焊合", "SPEC-A", "件", 100m, 26.088125m, 2308.6881m, 0.13m, 300.1294m, 2608.8175m, "PV-2026-08-00626", 2.345m, 2.500m, 11.125m, -0.155m),
-                    new FormatAItemRow(3, "公司仓库", "等重焊合件", "SPEC-EQ", "件", 12m, 14.4m, 152.9204m, 0.09m, 19.8796m, 172.8000m, "PV-2026-05-00001", 1.440m, 1.440m, 10.00m, 0m),
-                    new FormatAItemRow(4, "公司仓库", "多出支架", "SPEC-EXTRA", "件", 5m, 10m, 44.2478m, 0.13m, 5.7522m, 50.0000m, "PV-2026-09-00999", 1.000m, 1.000m, 10.00m, 0m)
+                    new FormatAItemRow(1, "公司仓库", "抱箍焊合", "SPEC-A", "件", 37m, 26.38m, 863.77m, 0.13m, 112.29m, 976.06m, "PV-2026-04-00161", 2.62m, 2.50m, 10.55m, 0m),
+                    new FormatAItemRow(2, "公司仓库", "抱箍焊合", "SPEC-A", "件", 100m, 26.16m, 2315.05m, 0.13m, 300.96m, 2616.01m, "PV-2026-08-00626", 2.35m, 2.50m, 11.13m, -0.15m),
+                    new FormatAItemRow(3, "公司仓库", "等重焊合件", "SPEC-EQ", "件", 12m, 14.40m, 158.53m, 0.09m, 14.27m, 172.80m, "PV-2026-05-00001", 1.44m, 1.44m, 10.00m, 0m),
+                    new FormatAItemRow(4, "公司仓库", "多出支架", "SPEC-EXTRA", "件", 5m, 10m, 44.25m, 0.13m, 5.75m, 50.00m, "PV-2026-09-00999", 1.00m, 1.00m, 10.00m, 0m)
                 ])
         ]);
 
@@ -140,9 +140,9 @@ public sealed class Phase4ReconciliationIntegrationTests : IDisposable
         Assert.Equal(1, outcome.Result.MatchedCount);
         Assert.Equal(1, outcome.Result.ToleranceMatchedCount);
         Assert.Equal(2, outcome.Result.DiscrepancyCount);
-        Assert.Equal(3728.6875m, outcome.Result.InternalGrossTotal);
-        Assert.Equal(3807.4925m, outcome.Result.SupplierGrossTotal);
-        Assert.Equal(78.8050m, outcome.Result.DiffGrossTotal);
+        Assert.Equal(3736.06m, outcome.Result.InternalGrossTotal);
+        Assert.Equal(3814.87m, outcome.Result.SupplierGrossTotal);
+        Assert.Equal(78.81m, outcome.Result.DiffGrossTotal);
         // 行 3 同时存在数量不符与税率不符（我方 13% vs 供应商 9%），差异说明中必须显式标注税率不符
         var eqLine = Assert.Single(outcome.Result.Lines, l => l.Spec == "SPEC-EQ");
         Assert.Contains("税率不符(我方 13% vs 供应商 9%)", eqLine.DiffSummary);

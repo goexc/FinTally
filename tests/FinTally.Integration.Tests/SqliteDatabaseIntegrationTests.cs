@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using Dapper;
 using FinTally.Application.Models;
 using FinTally.Domain.Engines;
 using FinTally.Domain.Entities;
@@ -192,9 +193,9 @@ public sealed class SqliteDatabaseIntegrationTests : IDisposable
         Assert.Equal(CalcStatus.Calculated, detailAfter.CalcStatus);
         Assert.Equal(0m, detailAfter.UnitWeightDeviation);
         Assert.True(detailAfter.IsOverweightCapped);
-        Assert.Equal(975.8750m, detailAfter.GrossAmount);
-        Assert.Equal(863.6062m, detailAfter.NetAmount);
-        Assert.Equal(112.2688m, detailAfter.TaxAmount);
+        Assert.Equal(976.06m, detailAfter.GrossAmount);
+        Assert.Equal(863.77m, detailAfter.NetAmount);
+        Assert.Equal(112.29m, detailAfter.TaxAmount);
 
         // 批次撤销校验
         Assert.True(await purchaseRepo.CanRevertBatchAsync(pBatchId));
@@ -231,8 +232,8 @@ public sealed class SqliteDatabaseIntegrationTests : IDisposable
                 MaterialId = mat.Id,
                 RawSpecText = "BENCH-001",
                 PricingMode = PricingMode.WeightCappedKg,
-                DrawingWeight = 2.500m,
-                UnitPrice = 11.125m,
+                DrawingWeight = 2.50m,
+                UnitPrice = 11.13m,
                 TaxRate = 0.13m,
                 EffectiveFrom = new DateOnly(2026, 1, 1),
                 EffectiveTo = new DateOnly(2026, 12, 31),
@@ -279,8 +280,8 @@ public sealed class SqliteDatabaseIntegrationTests : IDisposable
                     MaterialName = "标准测试件",
                     Spec = "BENCH-001",
                     Unit = "件",
-                    Quantity = 100.0001m, // 故意包含 4 位小数检验定点聚合零漂移
-                    DeliveryWeight = 2.345m,
+                    Quantity = 100.01m, // 2 位小数检验 10 万行定点聚合零漂移
+                    DeliveryWeight = 2.35m,
                     RefDocNo = refNo,
                     RefYearMonth = $"2026-{(j % 12) + 1:D2}",
                     BusinessKey = $"{docNo}|{refNo}|标准测试件|BENCH-001",
@@ -306,7 +307,7 @@ public sealed class SqliteDatabaseIntegrationTests : IDisposable
         _output.WriteLine($"100,000 行批量入库耗时：{swInsert.ElapsedMilliseconds} ms；100,000 行 SQL 精确汇总耗时：{swSum.ElapsedMilliseconds} ms");
 
         Assert.Equal(totalRows, totals.RowCount);
-        Assert.Equal(totalRows * 100.0001m, totals.TotalQuantity); // 10,000,010.000000 精确无浮点漂移！
+        Assert.Equal(totalRows * 100.01m, totals.TotalQuantity); // 10,001,000.00 精确无浮点漂移！
         Assert.True(swInsert.ElapsedMilliseconds < 5000, $"10 万行入库耗时 {swInsert.ElapsedMilliseconds}ms 超出 5000ms 阈值");
         Assert.True(swSum.ElapsedMilliseconds < 1000, $"10 万行 SQL 汇总耗时 {swSum.ElapsedMilliseconds}ms 超出 1000ms 阈值");
     }
@@ -402,5 +403,369 @@ public sealed class SqliteDatabaseIntegrationTests : IDisposable
 
         Assert.Null(await supplierRepo.FindByNameOrAliasAsync("应被回滚的临时供应商"));
         Assert.Null(await batchRepo.FindActiveBySha256Async(BatchType.Purchase, "sha_rollback_001"));
+    }
+
+    [Fact]
+    public async Task MigrationV4ToV5_NormalizesAllExistingTablesTo2Decimals_IncludingLockedRevisionsReconciliationAndRestoredBackups()
+    {
+        await _initializer.InitializeAsync();
+
+        string now = SqliteEnumMapper.NowIso();
+
+        long ruleUnlockedId;
+        long ruleLockedId;
+        long ruleTinyWeightId;
+        long itemUnlockedId;
+        long itemLockedId;
+        long revisionId;
+        long reconSessionId;
+        long reconItemMatchedId;
+        long reconItemInternalOnlyId;
+
+        await using (SqliteConnection conn = await _connectionFactory.OpenConnectionAsync())
+        {
+            long supId = await conn.ExecuteScalarAsync<long>(
+                """
+                INSERT INTO suppliers (canonical_name, is_active, created_at)
+                VALUES ('诸城市迁移测试机械有限公司', 1, @Now);
+                SELECT last_insert_rowid();
+                """,
+                new { Now = now });
+
+            long matUnlockedId = await conn.ExecuteScalarAsync<long>(
+                "INSERT INTO materials (spec_code, material_name, unit, updated_at) VALUES ('MIG-UNLOCKED', '未锁测试件', '件', @Now); SELECT last_insert_rowid();",
+                new { Now = now });
+            long matLockedId = await conn.ExecuteScalarAsync<long>(
+                "INSERT INTO materials (spec_code, material_name, unit, updated_at) VALUES ('MIG-LOCKED', '已锁测试件', '件', @Now); SELECT last_insert_rowid();",
+                new { Now = now });
+            long matTinyId = await conn.ExecuteScalarAsync<long>(
+                "INSERT INTO materials (spec_code, material_name, unit, updated_at) VALUES ('MIG-TINY', '极轻测试件', '件', @Now); SELECT last_insert_rowid();",
+                new { Now = now });
+
+            long matBatchId = await conn.ExecuteScalarAsync<long>(
+                """
+                INSERT INTO import_batches (batch_no, batch_type, source_file, file_sha256, status, imported_at)
+                VALUES ('IMP-M-MIG-01', 'MATERIAL', 'm.xlsx', 'sha_m_mig', 'ACTIVE', @Now);
+                SELECT last_insert_rowid();
+                """,
+                new { Now = now });
+            long purBatchId = await conn.ExecuteScalarAsync<long>(
+                """
+                INSERT INTO import_batches (batch_no, batch_type, source_file, file_sha256, status, imported_at)
+                VALUES ('IMP-P-MIG-01', 'PURCHASE', 'p.xlsx', 'sha_p_mig', 'ACTIVE', @Now);
+                SELECT last_insert_rowid();
+                """,
+                new { Now = now });
+
+            // 规则 1：图重 2.505 -> 2.51，单价 11.125 -> 11.13，税率 1.5% (15_000) 原样保留
+            ruleUnlockedId = await conn.ExecuteScalarAsync<long>(
+                """
+                INSERT INTO material_price_rules
+                    (supplier_id, material_id, raw_spec_text, pricing_mode, drawing_weight_scaled6, unit_price_scaled6, tax_rate_scaled6, effective_from, effective_to, is_voided, import_batch_id, created_at)
+                VALUES
+                    (@SupId, @MatId, 'MIG-UNLOCKED', 'WEIGHT_CAPPED_KG', 2505000, 11125000, 15000, '2026-01-01', '2026-12-31', 0, @BatchId, @Now);
+                SELECT last_insert_rowid();
+                """,
+                new { SupId = supId, MatId = matUnlockedId, BatchId = matBatchId, Now = now });
+
+            // 规则 2（即使被已核销锁定核算引用，也一律四舍五入归整至 2 位：2.505 -> 2.51，11.125 -> 11.13）
+            ruleLockedId = await conn.ExecuteScalarAsync<long>(
+                """
+                INSERT INTO material_price_rules
+                    (supplier_id, material_id, raw_spec_text, pricing_mode, drawing_weight_scaled6, unit_price_scaled6, tax_rate_scaled6, effective_from, effective_to, is_voided, import_batch_id, created_at)
+                VALUES
+                    (@SupId, @MatId, 'MIG-LOCKED', 'WEIGHT_CAPPED_KG', 2505000, 11125000, 130000, '2026-01-01', '2026-12-31', 0, @BatchId, @Now);
+                SELECT last_insert_rowid();
+                """,
+                new { SupId = supId, MatId = matLockedId, BatchId = matBatchId, Now = now });
+
+            // 规则 3（极小正图重 0.004kg）：归整后保底 0.01kg，防止破坏公斤封顶合法性
+            ruleTinyWeightId = await conn.ExecuteScalarAsync<long>(
+                """
+                INSERT INTO material_price_rules
+                    (supplier_id, material_id, raw_spec_text, pricing_mode, drawing_weight_scaled6, unit_price_scaled6, tax_rate_scaled6, effective_from, effective_to, is_voided, import_batch_id, created_at)
+                VALUES
+                    (@SupId, @MatId, 'MIG-TINY', 'WEIGHT_CAPPED_KG', 4000, 10000000, 130000, '2026-01-01', '2026-12-31', 0, @BatchId, @Now);
+                SELECT last_insert_rowid();
+                """,
+                new { SupId = supId, MatId = matTinyId, BatchId = matBatchId, Now = now });
+
+            long voucherId = await conn.ExecuteScalarAsync<long>(
+                """
+                INSERT INTO purchase_vouchers (doc_no, doc_date, doc_type, supplier_id, first_batch_id, created_at, updated_at)
+                VALUES ('PK-2026-12-00088', '2026-12-18', '估价冲回', @SupId, @BatchId, @Now, @Now);
+                SELECT last_insert_rowid();
+                """,
+                new { SupId = supId, BatchId = purBatchId, Now = now });
+
+            // 明细 1（未锁定，3 位数量/送货重量 + 4 位核算金额）
+            itemUnlockedId = await conn.ExecuteScalarAsync<long>(
+                """
+                INSERT INTO purchase_items
+                    (voucher_id, import_batch_id, line_order, source_row_no, warehouse_name, material_name, spec, unit,
+                     quantity_scaled6, delivery_weight_scaled6, ref_doc_no, ref_year_month, business_key, content_fingerprint,
+                     calc_status, reconcile_status, is_locked, created_at, updated_at)
+                VALUES
+                    (@VoucherId, @BatchId, 1, 7, '公司仓库', '未锁测试件', 'MIG-UNLOCKED', '件',
+                     100005000, 2345000, 'PV-2026-06-00001', '2026-06', 'PK-2026-12-00088|PV-2026-06-00001|未锁测试件|MIG-UNLOCKED', 'old_fp',
+                     'CALCULATED', 'UNRECONCILED', 0, @Now, @Now);
+                SELECT last_insert_rowid();
+                """,
+                new { VoucherId = voucherId, BatchId = purBatchId, Now = now });
+
+            // 明细 2（已核销锁定 is_locked = 1，同样一律四舍五入至 2 位）
+            itemLockedId = await conn.ExecuteScalarAsync<long>(
+                """
+                INSERT INTO purchase_items
+                    (voucher_id, import_batch_id, line_order, source_row_no, warehouse_name, material_name, spec, unit,
+                     quantity_scaled6, delivery_weight_scaled6, ref_doc_no, ref_year_month, business_key, content_fingerprint,
+                     calc_status, reconcile_status, is_locked, created_at, updated_at)
+                VALUES
+                    (@VoucherId, @BatchId, 2, 8, '公司仓库', '已锁测试件', 'MIG-LOCKED', '件',
+                     100005000, 2345000, 'PV-2026-06-00002', '2026-06', 'PK-2026-12-00088|PV-2026-06-00002|已锁测试件|MIG-LOCKED', 'locked_fp',
+                     'CALCULATED', 'MATCHED', 1, @Now, @Now);
+                SELECT last_insert_rowid();
+                """,
+                new { VoucherId = voucherId, BatchId = purBatchId, Now = now });
+
+            // 冲突历史快照（3 位原数量 99.124 -> 99.12，原送货重 2.345 -> 2.35）
+            revisionId = await conn.ExecuteScalarAsync<long>(
+                """
+                INSERT INTO purchase_item_revisions
+                    (purchase_item_id, overwritten_by_batch_id, prev_warehouse_name, prev_unit,
+                     prev_quantity_scaled6, prev_delivery_weight_scaled6, prev_ref_year_month,
+                     prev_content_fingerprint, overwritten_at)
+                VALUES
+                    (@ItemId, @BatchId, '公司仓库', '件', 99124000, 2345000, '2026-06', 'old_rev_fp', @Now);
+                SELECT last_insert_rowid();
+                """,
+                new { ItemId = itemUnlockedId, BatchId = purBatchId, Now = now });
+
+            await conn.ExecuteAsync(
+                """
+                INSERT INTO purchase_calculations
+                    (purchase_item_id, price_rule_id, price_match_source, price_match_key, applied_pricing_mode,
+                     applied_drawing_weight_scaled6, billable_unit_weight_scaled6, unit_weight_deviation_scaled6,
+                     is_overweight_capped, applied_unit_price_scaled6, computed_unit_price_exact, applied_tax_rate_scaled6,
+                     net_amount_scaled4, tax_amount_scaled4, gross_amount_scaled4, calculated_at)
+                VALUES
+                    (@UnlockedItemId, @UnlockedRuleId, 'REF_DOC_MONTH', '2026-06', 'WEIGHT_CAPPED_KG',
+                     2505000, 2345000, -160000, 0, 11125000, '26.088125', 15000,
+                     25703875, 385558, 26089433, @Now),
+                    (@LockedItemId, @LockedRuleId, 'REF_DOC_MONTH', '2026-06', 'WEIGHT_CAPPED_KG',
+                     2500000, 2345000, -155000, 0, 11125000, '26.088125', 130000,
+                     23086836, 3001289, 26088125, @Now);
+                """,
+                new
+                {
+                    UnlockedItemId = itemUnlockedId,
+                    UnlockedRuleId = ruleUnlockedId,
+                    LockedItemId = itemLockedId,
+                    LockedRuleId = ruleLockedId,
+                    Now = now
+                });
+
+            // 历史对账会话与明细（含 4 位金额与 3 位数量/重量）
+            reconSessionId = await conn.ExecuteScalarAsync<long>(
+                """
+                INSERT INTO reconciliation_sessions
+                    (session_no, supplier_id, date_from, date_to, supplier_file_name, supplier_file_sha256,
+                     tolerance_amount_scaled4, internal_count, supplier_count, matched_count, tolerance_matched_count,
+                     discrepancy_count, internal_gross_total_scaled4, supplier_gross_total_scaled4, diff_gross_total_scaled4,
+                     status, created_at)
+                VALUES
+                    ('REC-MIG-01', @SupId, '2026-12-01', '2026-12-31', 'sup.xlsx', 'sha_sup',
+                     150, 2, 1, 1, 0, 1, 26088125, 26088150, 25, 'CONFIRMED', @Now);
+                SELECT last_insert_rowid();
+                """,
+                new { SupId = supId, Now = now });
+
+            reconItemMatchedId = await conn.ExecuteScalarAsync<long>(
+                """
+                INSERT INTO reconciliation_items
+                    (session_id, match_type, match_status, purchase_item_id, supplier_row_no, business_key, doc_no, ref_doc_no,
+                     material_name, spec, internal_qty_scaled6, supplier_qty_scaled6, internal_weight_scaled6, supplier_weight_scaled6,
+                     internal_gross_scaled4, supplier_gross_scaled4, diff_gross_scaled4)
+                VALUES
+                    (@Sid, 'EXACT_KEY', 'MATCHED', @LockedItemId, 5, 'K1', 'PK-2026-12-00088', 'PV-2026-06-00002',
+                     '已锁测试件', 'MIG-LOCKED', 100005000, 100004000, 2345000, 2344000,
+                     26088125, 26088150, 25);
+                SELECT last_insert_rowid();
+                """,
+                new { Sid = reconSessionId, LockedItemId = itemLockedId });
+
+            reconItemInternalOnlyId = await conn.ExecuteScalarAsync<long>(
+                """
+                INSERT INTO reconciliation_items
+                    (session_id, match_type, match_status, purchase_item_id, supplier_row_no, business_key, doc_no, ref_doc_no,
+                     material_name, spec, internal_qty_scaled6, supplier_qty_scaled6, internal_weight_scaled6, supplier_weight_scaled6,
+                     internal_gross_scaled4, supplier_gross_scaled4, diff_gross_scaled4)
+                VALUES
+                    (@Sid, 'UNMATCHED', 'INTERNAL_ONLY', @UnlockedItemId, NULL, 'K2', 'PK-2026-12-00088', 'PV-2026-06-00001',
+                     '未锁测试件', 'MIG-UNLOCKED', 100005000, NULL, 2345000, NULL,
+                     1234550, NULL, -1234550);
+                SELECT last_insert_rowid();
+                """,
+                new { Sid = reconSessionId, UnlockedItemId = itemUnlockedId });
+
+            // 旧版 4 位容差残值 0.0150 (150) -> 归整为 0.02 (200)
+            await conn.ExecuteAsync(
+                "UPDATE app_settings SET setting_value = '150' WHERE setting_key = 'tolerance_amount_scaled4';");
+
+            // 回退 user_version = 4 模拟旧库升级，并先拷贝出一份旧版 v4 备份用于测试恢复旧备份自动迁移
+            await conn.ExecuteAsync("PRAGMA user_version = 4;");
+        }
+
+        string legacyV4BackupPath = Path.Combine(_tempDir, "legacy_v4_backup.db");
+        var backupService = new SqliteBackupService(_connectionFactory, _options);
+        await backupService.ExportBackupSnapshotAsync(legacyV4BackupPath);
+
+        // 执行启动初始化（触发 v4 -> v5 迁移），并二次调用验证严格幂等
+        await _initializer.InitializeAsync();
+        await _initializer.InitializeAsync();
+
+        await AssertAllTablesNormalizedTo2DecimalsAsync(
+            itemUnlockedId, itemLockedId, revisionId, ruleUnlockedId, ruleLockedId, ruleTinyWeightId,
+            reconSessionId, reconItemMatchedId, reconItemInternalOnlyId);
+
+        // 验证恢复旧版 Schema v4 备份后，自动执行迁移将所有历史数据四舍五入归整至 2 位小数
+        await backupService.RestoreFromBackupAsync(legacyV4BackupPath);
+        await AssertAllTablesNormalizedTo2DecimalsAsync(
+            itemUnlockedId, itemLockedId, revisionId, ruleUnlockedId, ruleLockedId, ruleTinyWeightId,
+            reconSessionId, reconItemMatchedId, reconItemInternalOnlyId);
+    }
+
+    private async Task AssertAllTablesNormalizedTo2DecimalsAsync(
+        long itemUnlockedId,
+        long itemLockedId,
+        long revisionId,
+        long ruleUnlockedId,
+        long ruleLockedId,
+        long ruleTinyWeightId,
+        long reconSessionId,
+        long reconItemMatchedId,
+        long reconItemInternalOnlyId)
+    {
+        await using SqliteConnection conn = await _connectionFactory.OpenConnectionAsync();
+        Assert.Equal(5, await conn.ExecuteScalarAsync<int>("PRAGMA user_version;"));
+        Assert.Equal("ok", await conn.ExecuteScalarAsync<string>("PRAGMA integrity_check;"));
+        Assert.Empty(await conn.QueryAsync("PRAGMA foreign_key_check;"));
+
+        // 1. 未锁定与已锁定采购明细均已归整至 2 位小数且指纹同步刷新
+        var unlockedItem = await conn.QuerySingleAsync<(long Qty, long? Deliv, string Fp)>(
+            "SELECT quantity_scaled6, delivery_weight_scaled6, content_fingerprint FROM purchase_items WHERE id = @Id;",
+            new { Id = itemUnlockedId });
+        Assert.Equal(100_010_000L, unlockedItem.Qty);
+        Assert.Equal(2_350_000L, unlockedItem.Deliv);
+        Assert.NotEqual("old_fp", unlockedItem.Fp);
+
+        var lockedItem = await conn.QuerySingleAsync<(long Qty, long? Deliv, string Fp)>(
+            "SELECT quantity_scaled6, delivery_weight_scaled6, content_fingerprint FROM purchase_items WHERE id = @Id;",
+            new { Id = itemLockedId });
+        Assert.Equal(100_010_000L, lockedItem.Qty);
+        Assert.Equal(2_350_000L, lockedItem.Deliv);
+        Assert.NotEqual("locked_fp", lockedItem.Fp);
+
+        // 2. 冲突覆盖历史快照已归整（99.124 -> 99.12，2.345 -> 2.35）
+        var rev = await conn.QuerySingleAsync<(long Qty, long? Deliv, string Fp)>(
+            "SELECT prev_quantity_scaled6, prev_delivery_weight_scaled6, prev_content_fingerprint FROM purchase_item_revisions WHERE id = @Id;",
+            new { Id = revisionId });
+        Assert.Equal(99_120_000L, rev.Qty);
+        Assert.Equal(2_350_000L, rev.Deliv);
+        Assert.NotEqual("old_rev_fp", rev.Fp);
+
+        // 3. 未锁定核算快照（税率 1.5% 完好，金额 + 税额 ≡ 价税合计）
+        var unlockedCalc = await conn.QuerySingleAsync<(long DrawW, long BillW, long? DevW, long UnitP, string ExactP, long TaxR, long Net, long Tax, long Gross)>(
+            """
+            SELECT applied_drawing_weight_scaled6, billable_unit_weight_scaled6, unit_weight_deviation_scaled6,
+                   applied_unit_price_scaled6, computed_unit_price_exact, applied_tax_rate_scaled6,
+                   net_amount_scaled4, tax_amount_scaled4, gross_amount_scaled4
+            FROM purchase_calculations WHERE purchase_item_id = @Id;
+            """,
+            new { Id = itemUnlockedId });
+        Assert.Equal(2_510_000L, unlockedCalc.DrawW);
+        Assert.Equal(2_350_000L, unlockedCalc.BillW);
+        Assert.Equal(-160_000L, unlockedCalc.DevW);
+        Assert.Equal(11_130_000L, unlockedCalc.UnitP);
+        Assert.Equal("26.16", unlockedCalc.ExactP);
+        Assert.Equal(15_000L, unlockedCalc.TaxR);
+        Assert.Equal(25_776_000L, unlockedCalc.Net);
+        Assert.Equal(386_600L, unlockedCalc.Tax);
+        Assert.Equal(26_162_600L, unlockedCalc.Gross);
+        Assert.Equal(unlockedCalc.Gross, unlockedCalc.Net + unlockedCalc.Tax);
+
+        // 4. 已锁定核算快照同样一律四舍五入重算（2.35 * 11.13 = 26.16；26.16 * 100.01 = 2616.26；13% 非税 2315.27，税额 300.99）
+        var lockedCalc = await conn.QuerySingleAsync<(long DrawW, long BillW, long? DevW, long UnitP, string ExactP, long Net, long Tax, long Gross)>(
+            """
+            SELECT applied_drawing_weight_scaled6, billable_unit_weight_scaled6, unit_weight_deviation_scaled6,
+                   applied_unit_price_scaled6, computed_unit_price_exact,
+                   net_amount_scaled4, tax_amount_scaled4, gross_amount_scaled4
+            FROM purchase_calculations WHERE purchase_item_id = @Id;
+            """,
+            new { Id = itemLockedId });
+        Assert.Equal(2_500_000L, lockedCalc.DrawW);
+        Assert.Equal(2_350_000L, lockedCalc.BillW);
+        Assert.Equal(-150_000L, lockedCalc.DevW);
+        Assert.Equal(11_130_000L, lockedCalc.UnitP);
+        Assert.Equal("26.16", lockedCalc.ExactP);
+        Assert.Equal(23_152_700L, lockedCalc.Net);
+        Assert.Equal(3_009_900L, lockedCalc.Tax);
+        Assert.Equal(26_162_600L, lockedCalc.Gross);
+        Assert.Equal(lockedCalc.Gross, lockedCalc.Net + lockedCalc.Tax);
+
+        // 5. 全部物料价格规则均已归整（含被锁定记录引用的规则）；1.5% 税率完好；极小图重保底 0.01kg
+        var rUnlocked = await conn.QuerySingleAsync<(long DrawW, long? UnitP, long TaxR)>(
+            "SELECT drawing_weight_scaled6, unit_price_scaled6, tax_rate_scaled6 FROM material_price_rules WHERE id = @Id;",
+            new { Id = ruleUnlockedId });
+        Assert.Equal(2_510_000L, rUnlocked.DrawW);
+        Assert.Equal(11_130_000L, rUnlocked.UnitP);
+        Assert.Equal(15_000L, rUnlocked.TaxR);
+
+        var rLocked = await conn.QuerySingleAsync<(long DrawW, long? UnitP)>(
+            "SELECT drawing_weight_scaled6, unit_price_scaled6 FROM material_price_rules WHERE id = @Id;",
+            new { Id = ruleLockedId });
+        Assert.Equal(2_510_000L, rLocked.DrawW);
+        Assert.Equal(11_130_000L, rLocked.UnitP);
+
+        long tinyDrawW = await conn.ExecuteScalarAsync<long>(
+            "SELECT drawing_weight_scaled6 FROM material_price_rules WHERE id = @Id;",
+            new { Id = ruleTinyWeightId });
+        Assert.Equal(10_000L, tinyDrawW);
+
+        // 6. 历史对账明细与会话汇总均已四舍五入至 2 位且差额一致
+        var reconMatched = await conn.QuerySingleAsync<(long? IQty, long? SQty, long? IW, long? SW, long? IG, long? SG, long? DG)>(
+            """
+            SELECT internal_qty_scaled6, supplier_qty_scaled6, internal_weight_scaled6, supplier_weight_scaled6,
+                   internal_gross_scaled4, supplier_gross_scaled4, diff_gross_scaled4
+            FROM reconciliation_items WHERE id = @Id;
+            """,
+            new { Id = reconItemMatchedId });
+        Assert.Equal(100_010_000L, reconMatched.IQty); // 100.005 -> 100.01
+        Assert.Equal(100_000_000L, reconMatched.SQty); // 100.004 -> 100.00
+        Assert.Equal(2_350_000L, reconMatched.IW);     // 2.345 -> 2.35
+        Assert.Equal(2_340_000L, reconMatched.SW);     // 2.344 -> 2.34
+        Assert.Equal(26_088_100L, reconMatched.IG);    // 2608.8125 -> 2608.81
+        Assert.Equal(26_088_200L, reconMatched.SG);    // 2608.8150 -> 2608.82
+        Assert.Equal(100L, reconMatched.DG);           // 2608.82 - 2608.81 = 0.01
+
+        var reconIntOnly = await conn.QuerySingleAsync<(long? IG, long? SG, long? DG)>(
+            "SELECT internal_gross_scaled4, supplier_gross_scaled4, diff_gross_scaled4 FROM reconciliation_items WHERE id = @Id;",
+            new { Id = reconItemInternalOnlyId });
+        Assert.Equal(1_234_600L, reconIntOnly.IG);     // 123.4550 -> 123.46
+        Assert.Null(reconIntOnly.SG);
+        Assert.Equal(-1_234_600L, reconIntOnly.DG);    // -123.46
+
+        var reconSess = await conn.QuerySingleAsync<(long Tol, long IG, long SG, long DG)>(
+            "SELECT tolerance_amount_scaled4, internal_gross_total_scaled4, supplier_gross_total_scaled4, diff_gross_total_scaled4 FROM reconciliation_sessions WHERE id = @Id;",
+            new { Id = reconSessionId });
+        Assert.Equal(200L, reconSess.Tol);             // 0.0150 -> 0.02
+        Assert.Equal(26_088_100L, reconSess.IG);       // 2608.8125 -> 2608.81
+        Assert.Equal(26_088_200L, reconSess.SG);       // 2608.8150 -> 2608.82
+        Assert.Equal(100L, reconSess.DG);              // 0.01
+
+        // 7. 系统容差残值 0.0150 (150) 已归整为 0.02 (200)
+        string? tolVal = await conn.ExecuteScalarAsync<string?>(
+            "SELECT setting_value FROM app_settings WHERE setting_key = 'tolerance_amount_scaled4';");
+        Assert.Equal("200", tolVal);
     }
 }

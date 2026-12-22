@@ -104,29 +104,29 @@ public sealed class Phase3AccountingIntegrationTests : IDisposable
 
         IReadOnlyList<PurchaseDetailView> details = await _accountingService.QueryDetailsAsync(new PurchaseQueryFilter(Limit: 50));
 
-        // 校验引用单号 PV-2026-04 命中上半年 10.55 元、超重封顶偏差归 0
+        // 校验引用单号 PV-2026-04 命中上半年 10.55 元、超重封顶偏差归 0、2 位精度舍入
         PurchaseDetailView h1Item = Assert.Single(details, d => d.RefDocNo == "PV-2026-04-00161");
         Assert.Equal(CalcStatus.Calculated, h1Item.CalcStatus);
         Assert.True(h1Item.IsOverweightCapped);
         Assert.Equal(0m, h1Item.UnitWeightDeviation);
-        Assert.Equal(975.8750m, h1Item.GrossAmount);
-        Assert.Equal(863.6062m, h1Item.NetAmount);
-        Assert.Equal(112.2688m, h1Item.TaxAmount);
+        Assert.Equal(976.06m, h1Item.GrossAmount);
+        Assert.Equal(863.77m, h1Item.NetAmount);
+        Assert.Equal(112.29m, h1Item.TaxAmount);
 
-        // 校验引用单号 PV-2026-08 命中下半年 11.125 元、中间不舍入、偏轻负偏差 -0.155
+        // 校验引用单号 PV-2026-08 命中下半年 11.125 -> 11.13 元、偏轻 2.345 -> 2.35（负偏差 -0.15）
         PurchaseDetailView h2Item = Assert.Single(details, d => d.RefDocNo == "PV-2026-08-00626");
         Assert.Equal(CalcStatus.Calculated, h2Item.CalcStatus);
         Assert.False(h2Item.IsOverweightCapped);
-        Assert.Equal(-0.155m, h2Item.UnitWeightDeviation);
-        Assert.Equal(2608.8125m, h2Item.GrossAmount);
-        Assert.Equal(2308.6836m, h2Item.NetAmount);
-        Assert.Equal(300.1289m, h2Item.TaxAmount);
+        Assert.Equal(-0.15m, h2Item.UnitWeightDeviation);
+        Assert.Equal(2616.00m, h2Item.GrossAmount);
+        Assert.Equal(2315.04m, h2Item.NetAmount);
+        Assert.Equal(300.96m, h2Item.TaxAmount);
 
-        // 校验按件固定单价模式
+        // 校验按件固定单价模式（12.3456 -> 12.35 * 50 = 617.50）
         PurchaseDetailView fixedItem = Assert.Single(details, d => d.Spec == "FIX-001");
         Assert.Equal(CalcStatus.Calculated, fixedItem.CalcStatus);
         Assert.Null(fixedItem.UnitWeightDeviation);
-        Assert.Equal(617.2800m, fixedItem.GrossAmount);
+        Assert.Equal(617.50m, fixedItem.GrossAmount);
 
         // 4. 补录缺重行的送货重量（1.440kg == 图重 1.440kg）并触发自动重算
         PurchaseDetailView missingW = Assert.Single(details, d => d.CalcStatus == CalcStatus.MissingWeight);
@@ -137,7 +137,7 @@ public sealed class Phase3AccountingIntegrationTests : IDisposable
         PurchaseDetailView fixedWeightRow = Assert.Single(afterRepair, d => d.PurchaseItemId == missingW.PurchaseItemId);
         Assert.Equal(CalcStatus.Calculated, fixedWeightRow.CalcStatus);
         Assert.Equal(0m, fixedWeightRow.UnitWeightDeviation);
-        Assert.Equal(144.0000m, fixedWeightRow.GrossAmount);
+        Assert.Equal(144.00m, fixedWeightRow.GrossAmount);
 
         // 5. 维护发票号并验证双模式导出（格式 A + 核算平铺汇总表）
         await _accountingService.UpdateVoucherInvoiceNoAsync(h1Item.VoucherId, "16269241");
@@ -152,7 +152,7 @@ public sealed class Phase3AccountingIntegrationTests : IDisposable
         ParsedFormatAWorkbook roundTrip = await _formatACodec.ParseAsync(formatAPath);
         Assert.Empty(roundTrip.Warnings);
         Assert.Equal("16269241", roundTrip.Vouchers[0].InvoiceNo);
-        Assert.Equal(975.8750m + 2608.8125m + 617.2800m + 144.0000m, roundTrip.Vouchers[0].DeclaredGrossTotal);
+        Assert.Equal(976.06m + 2616.00m + 617.50m + 144.00m, roundTrip.Vouchers[0].DeclaredGrossTotal);
 
         int flatCount = await _accountingService.ExportAccountingFlatSummaryAsync(flatPath, new PurchaseQueryFilter(CalcStatus: CalcStatus.Calculated));
         Assert.Equal(4, flatCount);

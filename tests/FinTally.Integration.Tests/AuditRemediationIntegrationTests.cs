@@ -309,7 +309,7 @@ public sealed class AuditRemediationIntegrationTests : IDisposable
 
         IReadOnlyList<PurchaseDetailView> details = await _accountingService.QueryDetailsAsync(new PurchaseQueryFilter(Limit: 20));
         PurchaseDetailView ring = Assert.Single(details, d => d.Spec == string.Empty);
-        Assert.Equal(50.0000m, ring.GrossAmount); // 10 * 5.0
+        Assert.Equal(50.00m, ring.GrossAmount); // 10 * 5.0
         Assert.Equal(2, details.Count(d => d.Spec == "GMV1401220061" && d.CalcStatus == CalcStatus.Calculated));
     }
 
@@ -361,7 +361,7 @@ public sealed class AuditRemediationIntegrationTests : IDisposable
 
         MaterialPriceRuleView chosen12 = Assert.Single(candidates, c => c.UnitPrice == 12.0m);
         PricingCalculationResult manualCalc = await _accountingService.ApplyManualPriceRuleAsync(confItem.PurchaseItemId, chosen12.RuleId);
-        Assert.Equal(240.0000m, manualCalc.GrossAmount); // 2.0 * 12.0 * 10
+        Assert.Equal(240.00m, manualCalc.GrossAmount); // 2.0 * 12.0 * 10
 
         // P2-7：通过 Excel 批量补录送货重量并自动重算
         string weightPatchFile = Path.Combine(_tempDir, "weight_patch.xlsx");
@@ -424,9 +424,9 @@ public sealed class AuditRemediationIntegrationTests : IDisposable
         string supFile = Path.Combine(_tempDir, "sup_unlock.xlsx");
         await _formatACodec.ExportAsync(supFile,
         [
-            new FormatAVoucherBlock("PK-2026-12-00901", new DateOnly(2026, 12, 3), "估价冲回", "诸城市吉昶机械有限公司", "INV-999", 200.0000m,
+            new FormatAVoucherBlock("PK-2026-12-00901", new DateOnly(2026, 12, 3), "估价冲回", "诸城市吉昶机械有限公司", "INV-999", 200.00m,
             [
-                new FormatAItemRow(1, "公司仓库", "解锁测试件", "UNL-001", "件", 10m, 20m, 176.9912m, 0.13m, 23.0088m, 200.0000m, "PV-2026-06-00901", 2.0m, 2.0m, 10.0m, 0m)
+                new FormatAItemRow(1, "公司仓库", "解锁测试件", "UNL-001", "件", 10m, 20m, 176.99m, 0.13m, 23.01m, 200.00m, "PV-2026-06-00901", 2.0m, 2.0m, 10.0m, 0m)
             ])
         ]);
 
@@ -473,12 +473,12 @@ public sealed class AuditRemediationIntegrationTests : IDisposable
                 i, 1, $"PK-2026-12-{i / 50 + 1:D5}", new DateOnly(2026, 12, 1), "估价冲回", "测试厂", null,
                 "公司仓库", "流式测试件", $"STREAM-{i:D5}", "件", 10m, 1.5m, $"PV-2026-12-{i:D5}", "2026-12",
                 CalcStatus.Calculated, ReconcileStatus.Unreconciled, false, 1.5m, 0m, false, 10m, "15", 0.13m,
-                132.7434m, 17.2566m, 150.0000m));
+                132.74m, 17.26m, 150.00m));
         }
 
         string streamingOut = Path.Combine(_tempDir, "streaming_12k.xlsx");
         var sw = Stopwatch.StartNew();
-        await _flatExporter.ExportAsync(streamingOut, manyRows, new PurchaseTotalsSummary(12_000, 120_000m, 1_592_920.8m, 207_079.2m, 1_800_000.0000m));
+        await _flatExporter.ExportAsync(streamingOut, manyRows, new PurchaseTotalsSummary(12_000, 120_000m, 1_592_880.00m, 207_120.00m, 1_800_000.00m));
         sw.Stop();
         Assert.True(File.Exists(streamingOut));
         Assert.True(sw.ElapsedMilliseconds < 10_000, $"12,000 行流式导出耗时过长：{sw.ElapsedMilliseconds}ms");
@@ -593,9 +593,9 @@ public sealed class AuditRemediationIntegrationTests : IDisposable
             ws.Cell(7, 1).Value = "公司仓库"; ws.Cell(7, 2).Value = "重型支架"; ws.Cell(7, 3).Value = "KG-OVER"; ws.Cell(7, 4).Value = "件"; ws.Cell(7, 5).Value = 10m; ws.Cell(7, 10).Value = "PV-2026-06-00001"; ws.Cell(7, 11).Value = "1.2Kg/件";
             // 行 8：备注「0.85kg/件」-> 提取送货重量 0.85kg、按公斤封顶计价（偏轻 0.85 < 1.0 -> 偏差 -0.15）
             ws.Cell(8, 1).Value = "公司仓库"; ws.Cell(8, 2).Value = "轻型支架"; ws.Cell(8, 3).Value = "KG-UNDER"; ws.Cell(8, 4).Value = "件"; ws.Cell(8, 5).Value = 20m; ws.Cell(8, 10).Value = "PV-2026-06-00002"; ws.Cell(8, 11).Value = "0.85kg/件";
-            // 行 9：备注为空 -> 按数量计价（5.50 * 100 = 550.0000）
+            // 行 9：备注为空 -> 按数量计价（5.50 * 100 = 550.00）
             ws.Cell(9, 1).Value = "公司仓库"; ws.Cell(9, 2).Value = "硅胶条"; ws.Cell(9, 3).Value = "QTY-EMPTY"; ws.Cell(9, 4).Value = "米"; ws.Cell(9, 5).Value = 100m; ws.Cell(9, 10).Value = "PV-2026-06-00003"; ws.Cell(9, 11).Value = "";
-            // 行 10：备注为其他格式「硅胶胶条」-> 预检提示，默认按数量计价（3.00 * 50 = 150.0000）
+            // 行 10：备注为其他格式「硅胶胶条」-> 预检提示，默认按数量计价（3.00 * 50 = 150.00）
             ws.Cell(10, 1).Value = "公司仓库"; ws.Cell(10, 2).Value = "胶条"; ws.Cell(10, 3).Value = "QTY-OTHER"; ws.Cell(10, 4).Value = "米"; ws.Cell(10, 5).Value = 50m; ws.Cell(10, 10).Value = "PV-2026-06-00004"; ws.Cell(10, 11).Value = "硅胶胶条";
             // 行 11：备注为其他格式「约1.5公斤」-> 预检提示，并测试预检人工覆盖切换为「按公斤计价」
             ws.Cell(11, 1).Value = "公司仓库"; ws.Cell(11, 2).Value = "待确认支架"; ws.Cell(11, 3).Value = "OVR-KG"; ws.Cell(11, 4).Value = "件"; ws.Cell(11, 5).Value = 10m; ws.Cell(11, 10).Value = "PV-2026-06-00005"; ws.Cell(11, 11).Value = "约1.5公斤";
@@ -656,23 +656,23 @@ public sealed class AuditRemediationIntegrationTests : IDisposable
         Assert.Equal(1.2m, dOver.DeliveryWeight);
         Assert.Equal(0m, dOver.UnitWeightDeviation);
         Assert.True(dOver.IsOverweightCapped);
-        Assert.Equal(100.0000m, dOver.GrossAmount); // min(1.2, 1.0) * 10 * 10
+        Assert.Equal(100.00m, dOver.GrossAmount); // min(1.2, 1.0) * 10 * 10
 
         PurchaseDetailView dUnder = Assert.Single(details, d => d.Spec == "KG-UNDER");
         Assert.Equal(PricingMode.WeightCappedKg, dUnder.AppliedPricingMode);
         Assert.Equal(0.85m, dUnder.DeliveryWeight);
         Assert.Equal(-0.15m, dUnder.UnitWeightDeviation);
-        Assert.Equal(170.0000m, dUnder.GrossAmount); // 0.85 * 10 * 20
+        Assert.Equal(170.00m, dUnder.GrossAmount); // 0.85 * 10 * 20
 
         PurchaseDetailView dEmpty = Assert.Single(details, d => d.Spec == "QTY-EMPTY");
         Assert.Equal(PricingMode.FixedUnitPrice, dEmpty.AppliedPricingMode);
         Assert.Null(dEmpty.UnitWeightDeviation);
-        Assert.Equal(550.0000m, dEmpty.GrossAmount); // 5.50 * 100
+        Assert.Equal(550.00m, dEmpty.GrossAmount); // 5.50 * 100
 
         PurchaseDetailView dOther = Assert.Single(details, d => d.Spec == "QTY-OTHER");
         Assert.Equal(PricingMode.FixedUnitPrice, dOther.AppliedPricingMode);
         Assert.Equal("硅胶胶条", dOther.Remark);
-        Assert.Equal(150.0000m, dOther.GrossAmount); // 3.00 * 50
+        Assert.Equal(150.00m, dOther.GrossAmount); // 3.00 * 50
 
         PurchaseDetailView dOverride = Assert.Single(details, d => d.Spec == "OVR-KG");
         Assert.Equal(CalcStatus.MissingWeight, dOverride.CalcStatus);

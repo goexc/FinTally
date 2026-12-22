@@ -277,7 +277,7 @@ public sealed class MaterialPriceTrendIntegrationTests : IDisposable
         Assert.Equal(18.5m, supASeries.SettlementPoints.Single(p => p.DeviationKind == SettlementDeviationKind.UnderweightDiscount).PlotPrice);
         Assert.Equal(23.0m, supASeries.SettlementPoints.Single(p => p.DeviationKind == SettlementDeviationKind.OverweightCapped).PlotPrice);
 
-        // 2. 单件基准未税价：2026-05-25 盛祥 23/1.13=20.353982 < 宏达 21.8/1.03=21.165049
+        // 2. 单件基准未税价：2026-05-25 盛祥 23/1.13=20.35 < 宏达 21.8/1.03=21.17
         MaterialPriceTrendModel netTrend = _trendService.BuildTrend(
             dataset,
             new MaterialPriceTrendBuildOptions(

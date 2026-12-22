@@ -197,7 +197,7 @@ public sealed class SystemMaintenanceIntegrationTests : IDisposable
         ]);
 
         // 写入核算结果（验证价税守恒）
-        decimal gross = FinanceMath.RoundAmount(12m * 2.400m * 10.00m); // 288.0000
+        decimal gross = FinanceMath.RoundAmount(12m * 2.40m * 10.00m); // 288.00
         decimal net = FinanceMath.RoundAmount(gross / 1.13m);
         decimal tax = FinanceMath.RoundAmount(gross - net);
         Assert.Equal(gross, net + tax);
