@@ -126,18 +126,18 @@
                             <DataGridTextColumn Header="货品名称" Binding="{Binding MaterialName}" Width="135" />
                             <DataGridTextColumn Header="规格(图号)" Binding="{Binding Spec}" Width="155" />
                             <DataGridTextColumn Header="单位" Binding="{Binding Unit}" Width="50" />
-                            <DataGridTextColumn Header="数量" Binding="{Binding Quantity}" Width="80" HeaderStyle="{StaticResource MetricQuantityHeaderStyle}" CellStyle="{StaticResource MetricQuantityCellStyle}" ElementStyle="{StaticResource MetricQuantityTextStyle}" />
-                            <DataGridTextColumn Header="送货重量(kg)" Binding="{Binding DeliveryWeight}" Width="102" HeaderStyle="{StaticResource MetricWeightHeaderStyle}" CellStyle="{StaticResource MetricWeightCellStyle}" ElementStyle="{StaticResource MetricWeightTextStyle}" />
+                            <DataGridTextColumn Header="数量" Binding="{Binding Quantity, StringFormat=0.##}" Width="80" HeaderStyle="{StaticResource MetricQuantityHeaderStyle}" CellStyle="{StaticResource MetricQuantityCellStyle}" ElementStyle="{StaticResource MetricQuantityTextStyle}" />
+                            <DataGridTextColumn Header="送货重量(kg)" Binding="{Binding DeliveryWeight, StringFormat=0.##}" Width="102" HeaderStyle="{StaticResource MetricWeightHeaderStyle}" CellStyle="{StaticResource MetricWeightCellStyle}" ElementStyle="{StaticResource MetricWeightTextStyle}" />
                             <DataGridTextColumn Header="计价方式" Binding="{Binding PricingModeDisplay}" Width="75" />
                             <DataGridTextColumn Header="备注" Binding="{Binding Remark}" Width="115" />
                             <DataGridTextColumn Header="引用单号" Binding="{Binding RefDocNo}" Width="140" />
                             <DataGridTextColumn Header="匹配年月" Binding="{Binding RefYearMonth}" Width="75" />
                             <DataGridTextColumn Header="核算状态" Binding="{Binding CalcStatusDisplay}" Width="105" />
-                            <DataGridTextColumn Header="价税合计(4位)" Binding="{Binding GrossAmount, StringFormat=F4}" Width="115" HeaderStyle="{StaticResource MetricGrossAmountHeaderStyle}" CellStyle="{StaticResource MetricGrossAmountCellStyle}" ElementStyle="{StaticResource MetricGrossAmountTextStyle}" />
+                            <DataGridTextColumn Header="价税合计(2位)" Binding="{Binding GrossAmount, StringFormat=F2}" Width="115" HeaderStyle="{StaticResource MetricGrossAmountHeaderStyle}" CellStyle="{StaticResource MetricGrossAmountCellStyle}" ElementStyle="{StaticResource MetricGrossAmountTextStyle}" />
                         </DataGrid.Columns>
                     </DataGrid>
 
-                    <!-- 底部实时 4 位精确汇总与分页栏 -->
+                    <!-- 底部实时 2 位精确汇总与分页栏 -->
                     <Border Grid.Row="2" Background="#EFF6FF" BorderBrush="#BFDBFE" BorderThickness="1" CornerRadius="6" Padding="10,5" Margin="0,6,0,0">
                         <DockPanel>
                             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">

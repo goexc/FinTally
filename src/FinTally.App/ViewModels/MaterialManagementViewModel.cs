@@ -274,8 +274,8 @@ public sealed partial class MaterialManagementViewModel : ObservableObject, IRec
         }
 
         EditPricingMode = PricingModeOptions.FirstOrDefault(o => o.Value == value.PricingMode) ?? PricingModeOptions[0];
-        EditDrawingWeightText = FinanceMath.FormatExact(value.DrawingWeight);
-        EditUnitPriceText = value.UnitPrice.HasValue ? FinanceMath.FormatExact(value.UnitPrice.Value) : string.Empty;
+        EditDrawingWeightText = FinanceMath.FormatMetric(value.DrawingWeight);
+        EditUnitPriceText = value.UnitPrice.HasValue ? FinanceMath.FormatMetric(value.UnitPrice.Value) : string.Empty;
         EditTaxRateText = $"{FinanceMath.FormatExact(value.TaxRate * 100m)}%";
         EditEffFrom = value.EffectiveFrom.ToDateTime(TimeOnly.MinValue);
         EditEffTo = value.EffectiveTo.ToDateTime(TimeOnly.MinValue);

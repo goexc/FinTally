@@ -104,9 +104,9 @@ public sealed partial class ReconciliationWorkbenchViewModel : ObservableObject,
     [ObservableProperty] private int _matchedCount;
     [ObservableProperty] private int _toleranceMatchedCount;
     [ObservableProperty] private int _discrepancyCount;
-    [ObservableProperty] private string _internalGrossDisplay = "0.0000";
-    [ObservableProperty] private string _supplierGrossDisplay = "0.0000";
-    [ObservableProperty] private string _diffGrossDisplay = "0.0000";
+    [ObservableProperty] private string _internalGrossDisplay = "0.00";
+    [ObservableProperty] private string _supplierGrossDisplay = "0.00";
+    [ObservableProperty] private string _diffGrossDisplay = "0.00";
     [ObservableProperty] private bool _hasOutcome;
     [ObservableProperty] private bool _canConfirmLock;
     [ObservableProperty] private string _statusMessage = "请选择符合「标准采购开单」格式的供应商回传文件 (.xlsx)，系统将自动识别供应商与对账日期范围";
@@ -148,9 +148,9 @@ public sealed partial class ReconciliationWorkbenchViewModel : ObservableObject,
         MatchedCount = 0;
         ToleranceMatchedCount = 0;
         DiscrepancyCount = 0;
-        InternalGrossDisplay = "0.0000";
-        SupplierGrossDisplay = "0.0000";
-        DiffGrossDisplay = "0.0000";
+        InternalGrossDisplay = "0.00";
+        SupplierGrossDisplay = "0.00";
+        DiffGrossDisplay = "0.00";
         StatusMessage = message.IsFullDataCleared
             ? "系统全部业务数据已清空，已重置对账工作台缓存。"
             : $"数据库已从备份 {message.BackupFileName} 恢复，已清空旧对账会话缓存。";
@@ -294,9 +294,9 @@ public sealed partial class ReconciliationWorkbenchViewModel : ObservableObject,
             MatchedCount = outcome.Result.MatchedCount;
             ToleranceMatchedCount = outcome.Result.ToleranceMatchedCount;
             DiscrepancyCount = outcome.Result.DiscrepancyCount;
-            InternalGrossDisplay = FinanceMath.FormatAmount4(outcome.Result.InternalGrossTotal);
-            SupplierGrossDisplay = FinanceMath.FormatAmount4(outcome.Result.SupplierGrossTotal);
-            DiffGrossDisplay = FinanceMath.FormatAmount4(outcome.Result.DiffGrossTotal);
+            InternalGrossDisplay = FinanceMath.FormatAmount2(outcome.Result.InternalGrossTotal);
+            SupplierGrossDisplay = FinanceMath.FormatAmount2(outcome.Result.SupplierGrossTotal);
+            DiffGrossDisplay = FinanceMath.FormatAmount2(outcome.Result.DiffGrossTotal);
             HasOutcome = true;
             CanConfirmLock = outcome.Session.Status == ReconciliationSessionStatus.Draft;
 

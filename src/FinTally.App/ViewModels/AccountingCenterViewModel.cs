@@ -65,10 +65,10 @@ public sealed partial class AccountingCenterViewModel : ObservableObject, IRecip
 
     [ObservableProperty] private long _totalRowCount;
     [ObservableProperty] private string _totalQtyDisplay = "0";
-    [ObservableProperty] private string _totalNetDisplay = "0.0000";
-    [ObservableProperty] private string _totalTaxDisplay = "0.0000";
-    [ObservableProperty] private string _totalGrossDisplay = "0.0000";
-    [ObservableProperty] private string _statusMessage = "就绪：按引用单号「年度-月份」自动匹配有效价格区间，执行公斤封顶与 4 位小数价税反算";
+    [ObservableProperty] private string _totalNetDisplay = "0.00";
+    [ObservableProperty] private string _totalTaxDisplay = "0.00";
+    [ObservableProperty] private string _totalGrossDisplay = "0.00";
+    [ObservableProperty] private string _statusMessage = "就绪：按引用单号「年度-月份」自动匹配有效价格区间，执行公斤封顶与 2 位小数价税反算";
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(IsNotBusy))] [NotifyPropertyChangedFor(nameof(IsAutoQuerySuppressed))] private bool _isBusy;
 
     public bool IsNotBusy => !IsBusy;
@@ -119,7 +119,7 @@ public sealed partial class AccountingCenterViewModel : ObservableObject, IRecip
         }
 
         EditDeliveryWeightText = value.DeliveryWeight.HasValue
-            ? FinanceMath.FormatExact(value.DeliveryWeight.Value)
+            ? FinanceMath.FormatMetric(value.DeliveryWeight.Value)
             : string.Empty;
         EditInvoiceNoText = value.InvoiceNo ?? string.Empty;
     }
@@ -319,7 +319,7 @@ public sealed partial class AccountingCenterViewModel : ObservableObject, IRecip
             PricingCalculationResult calc = await _accountingService.ApplyManualPriceRuleAsync(
                 SelectedItem.PurchaseItemId, dlg.SelectedRule.RuleId);
 
-            StatusMessage = $"已人工裁决适用规则 #{dlg.SelectedRule.RuleId}，价税合计 ¥{FinanceMath.FormatAmount4(calc.GrossAmount)}（人工指定价格版本）。";
+            StatusMessage = $"已人工裁决适用规则 #{dlg.SelectedRule.RuleId}，价税合计 ¥{FinanceMath.FormatAmount2(calc.GrossAmount)}（人工指定价格版本）。";
             await QueryInternalAsync();
             WeakReferenceMessenger.Default.Send(new MaterialPriceRulesChangedMessage());
         }
@@ -395,7 +395,7 @@ public sealed partial class AccountingCenterViewModel : ObservableObject, IRecip
             bool ok = await _accountingService.UpdateDeliveryWeightAndRecalculateAsync(SelectedItem.PurchaseItemId, weight);
             if (ok)
             {
-                StatusMessage = $"已更新单号 {SelectedItem.DocNo} / {SelectedItem.Spec} 的送货重量为 {FinanceMath.FormatExact(weight)} kg 并完成自动重算。";
+                StatusMessage = $"已更新单号 {SelectedItem.DocNo} / {SelectedItem.Spec} 的送货重量为 {FinanceMath.FormatMetric(weight)} kg 并完成自动重算。";
                 await QueryInternalAsync();
                 WeakReferenceMessenger.Default.Send(new MaterialPriceRulesChangedMessage());
             }
@@ -615,10 +615,10 @@ public sealed partial class AccountingCenterViewModel : ObservableObject, IRecip
 
         TotalRowCount = totals.RowCount;
         TotalPages = Math.Max(1, (int)Math.Ceiling(totals.RowCount / (double)PageSize));
-        TotalQtyDisplay = FinanceMath.FormatExact(totals.TotalQuantity);
-        TotalNetDisplay = FinanceMath.FormatAmount4(totals.TotalNetAmount);
-        TotalTaxDisplay = FinanceMath.FormatAmount4(totals.TotalTaxAmount);
-        TotalGrossDisplay = FinanceMath.FormatAmount4(totals.TotalGrossAmount);
+        TotalQtyDisplay = FinanceMath.FormatMetric(totals.TotalQuantity);
+        TotalNetDisplay = FinanceMath.FormatAmount2(totals.TotalNetAmount);
+        TotalTaxDisplay = FinanceMath.FormatAmount2(totals.TotalTaxAmount);
+        TotalGrossDisplay = FinanceMath.FormatAmount2(totals.TotalGrossAmount);
     }
 
     private void NotifyPaginationChanged()

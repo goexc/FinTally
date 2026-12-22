@@ -27,15 +27,15 @@ public sealed partial class DashboardViewModel : ObservableObject, IRecipient<Da
     [ObservableProperty] private long _purchaseItemCount;
     [ObservableProperty] private long _calculatedItemCount;
     [ObservableProperty] private long _pendingOrExceptionItemCount;
-    [ObservableProperty] private string _totalGrossAmountDisplay = "0.0000";
-    [ObservableProperty] private string _totalNetAmountDisplay = "0.0000";
-    [ObservableProperty] private string _totalTaxAmountDisplay = "0.0000";
+    [ObservableProperty] private string _totalGrossAmountDisplay = "0.00";
+    [ObservableProperty] private string _totalNetAmountDisplay = "0.00";
+    [ObservableProperty] private string _totalTaxAmountDisplay = "0.00";
     [ObservableProperty] private string _latestBatchDisplay = "暂无导入记录";
     [ObservableProperty] private string _latestBackupDisplay = "尚未创建备份";
     [ObservableProperty] private string _dataRootDisplay = string.Empty;
     [ObservableProperty] private bool _showSystemDriveWarning;
     [ObservableProperty] private string _systemDriveWarningText = string.Empty;
-    [ObservableProperty] private string _statusMessage = "数据库引擎就绪（SQLite WAL / 定点 4 位精度模式）";
+    [ObservableProperty] private string _statusMessage = "数据库引擎就绪（SQLite WAL / 定点 2 位精度模式）";
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(IsNotBusy))] private bool _isBusy;
 
     public bool IsNotBusy => !IsBusy;
@@ -95,9 +95,9 @@ public sealed partial class DashboardViewModel : ObservableObject, IRecipient<Da
             PurchaseItemCount = summary.PurchaseItemCount;
             CalculatedItemCount = summary.CalculatedItemCount;
             PendingOrExceptionItemCount = summary.PendingOrExceptionItemCount;
-            TotalGrossAmountDisplay = FinanceMath.FormatAmount4(summary.TotalGrossAmount);
-            TotalNetAmountDisplay = FinanceMath.FormatAmount4(summary.TotalNetAmount);
-            TotalTaxAmountDisplay = FinanceMath.FormatAmount4(summary.TotalTaxAmount);
+            TotalGrossAmountDisplay = FinanceMath.FormatAmount2(summary.TotalGrossAmount);
+            TotalNetAmountDisplay = FinanceMath.FormatAmount2(summary.TotalNetAmount);
+            TotalTaxAmountDisplay = FinanceMath.FormatAmount2(summary.TotalTaxAmount);
             LatestBatchDisplay = string.IsNullOrEmpty(summary.LatestBatchNo)
                 ? "暂无导入记录"
                 : $"{summary.LatestBatchNo}（{summary.LatestBatchTime}）";
@@ -162,7 +162,7 @@ public sealed partial class SettingsBackupViewModel
     [ObservableProperty] private bool _protectBackupFilesReadOnly = true;
     [ObservableProperty] private bool _autoBackupBeforeImport = true;
     [ObservableProperty] private string _maxRetentionCountText;
-    [ObservableProperty] private string _defaultToleranceText = "0.0000";
+    [ObservableProperty] private string _defaultToleranceText = "0.00";
     [ObservableProperty] private bool _minimizeToTrayOnClose = true;
     [ObservableProperty] private bool _autoOpenExportedFile = true;
     [ObservableProperty] private bool _autoStartWithWindows;
@@ -253,7 +253,7 @@ public sealed partial class SettingsBackupViewModel
 
         if (settings.TryGetValue(AppSettingKeys.ToleranceAmountScaled4, out string? tolStr) && long.TryParse(tolStr, out long tolScaled))
         {
-            DefaultToleranceText = FinanceMath.FormatAmount4(FinanceMath.FromScaled4(tolScaled));
+            DefaultToleranceText = FinanceMath.FormatAmount2(FinanceMath.FromScaled4(tolScaled));
         }
 
         string savedMirror = settings.TryGetValue(AppSettingKeys.MirrorBackupDirectory, out string? mirrorVal)
@@ -381,7 +381,7 @@ public sealed partial class SettingsBackupViewModel
             await _auditLogRepository.AppendAsync(
                 "SETTINGS_UPDATE",
                 "app_settings",
-                $"更新系统参数：导入前自动备份={(AutoBackupBeforeImport ? "开启" : "关闭")}，热备份留存={retention}份，备份只读保护={(ProtectBackupFilesReadOnly ? "开启" : "关闭")}，外部镜像目录={(string.IsNullOrWhiteSpace(normalizedMirror) ? "未配置" : normalizedMirror)}，默认对账容差=±{FinanceMath.FormatAmount4(tol)}元，导出自动打开={(AutoOpenExportedFile ? "开启" : "关闭")}，关闭隐藏至托盘={(MinimizeToTrayOnClose ? "开启" : "关闭")}，开机自启动={autoStartSummary}");
+                $"更新系统参数：导入前自动备份={(AutoBackupBeforeImport ? "开启" : "关闭")}，热备份留存={retention}份，备份只读保护={(ProtectBackupFilesReadOnly ? "开启" : "关闭")}，外部镜像目录={(string.IsNullOrWhiteSpace(normalizedMirror) ? "未配置" : normalizedMirror)}，默认对账容差=±{FinanceMath.FormatAmount2(tol)}元，导出自动打开={(AutoOpenExportedFile ? "开启" : "关闭")}，关闭隐藏至托盘={(MinimizeToTrayOnClose ? "开启" : "关闭")}，开机自启动={autoStartSummary}");
 
             StatusMessage = "系统参数、镜像备份与安全保护策略已保存生效。";
             await RefreshAsync();
@@ -929,7 +929,7 @@ public sealed partial class MainWindowViewModel
         NavigationItems.Add(new NavItem("purchase", "采购开单", "导入防重与标准开单导出", _purchaseVm));
         NavigationItems.Add(new NavItem("material", "物料与价格", "区间定价与供应商别名", _materialVm));
 #if !FINTALLY_TEST_LITE
-        NavigationItems.Add(new NavItem("accounting", "财务核算", "公斤封顶与4位价税反算", _accountingVm));
+        NavigationItems.Add(new NavItem("accounting", "财务核算", "公斤封顶与2位价税反算", _accountingVm));
         NavigationItems.Add(new NavItem("reconcile", "供应商对账", "标准开单双视图核销", _reconcileVm));
         NavigationItems.Add(new NavItem("settings", "设置与备份", "参数配置、热备份与日志", _settingsVm));
         NavigationItems.Add(new NavItem("system", "系统管理", "数据维护与高危管理", _systemVm));

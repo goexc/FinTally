@@ -58,7 +58,7 @@ public sealed partial class PurchaseConflictRowViewModel : ObservableObject
 
     public string ExistingSummary => Source.ExistingSnapshot is null
         ? "-"
-        : $"原数量 {FinanceMath.FormatExact(Source.ExistingSnapshot.Quantity)} / 原实重 {(Source.ExistingSnapshot.DeliveryWeight.HasValue ? FinanceMath.FormatExact(Source.ExistingSnapshot.DeliveryWeight.Value) : "无")} (批次 {Source.ExistingSnapshot.BatchNo})";
+        : $"原数量 {FinanceMath.FormatMetric(Source.ExistingSnapshot.Quantity)} / 原实重 {(Source.ExistingSnapshot.DeliveryWeight.HasValue ? FinanceMath.FormatMetric(Source.ExistingSnapshot.DeliveryWeight.Value) : "无")} (批次 {Source.ExistingSnapshot.BatchNo})";
 
     public PurchaseConflictRowViewModel(PurchasePreviewItem source, Action? onOverwriteChanged = null)
     {
@@ -240,9 +240,9 @@ public sealed partial class PurchaseManagementViewModel : ObservableObject, IRec
 
     [ObservableProperty] private long _totalRowCount;
     [ObservableProperty] private string _totalQtyDisplay = "0";
-    [ObservableProperty] private string _totalNetDisplay = "0.0000";
-    [ObservableProperty] private string _totalTaxDisplay = "0.0000";
-    [ObservableProperty] private string _totalGrossDisplay = "0.0000";
+    [ObservableProperty] private string _totalNetDisplay = "0.00";
+    [ObservableProperty] private string _totalTaxDisplay = "0.00";
+    [ObservableProperty] private string _totalGrossDisplay = "0.00";
     [ObservableProperty] private string _statusMessage = "就绪：支持导入第三方采购开单 (.xlsx) 及导出标准采购开单";
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(IsNotBusy))] [NotifyPropertyChangedFor(nameof(IsAutoQuerySuppressed))] private bool _isBusy;
 
@@ -652,10 +652,10 @@ public sealed partial class PurchaseManagementViewModel : ObservableObject, IRec
 
         TotalRowCount = totals.RowCount;
         TotalPages = Math.Max(1, (int)Math.Ceiling(totals.RowCount / (double)PageSize));
-        TotalQtyDisplay = FinanceMath.FormatExact(totals.TotalQuantity);
-        TotalNetDisplay = FinanceMath.FormatAmount4(totals.TotalNetAmount);
-        TotalTaxDisplay = FinanceMath.FormatAmount4(totals.TotalTaxAmount);
-        TotalGrossDisplay = FinanceMath.FormatAmount4(totals.TotalGrossAmount);
+        TotalQtyDisplay = FinanceMath.FormatMetric(totals.TotalQuantity);
+        TotalNetDisplay = FinanceMath.FormatAmount2(totals.TotalNetAmount);
+        TotalTaxDisplay = FinanceMath.FormatAmount2(totals.TotalTaxAmount);
+        TotalGrossDisplay = FinanceMath.FormatAmount2(totals.TotalGrossAmount);
         StatusMessage = $"查询完成：命中 {totals.RowCount} 行（当前第 {CurrentPage}/{TotalPages} 页，本页展示 {rows.Count} 行）";
     }
 

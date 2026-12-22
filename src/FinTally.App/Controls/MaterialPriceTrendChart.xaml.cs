@@ -414,11 +414,11 @@ public partial class MaterialPriceTrendChart : UserControl
         string priceLabel = metric == PriceTrendMetric.UnitNetPrice ? "实算未税件价" : "实算含税件价";
         string deltaText = pt.DeltaFromBaseline == 0m
             ? "（与封顶基准一致）"
-            : $"（较封顶基准 {(pt.DeltaFromBaseline > 0m ? "+" : string.Empty)}{FinanceMath.FormatExact(FinanceMath.RoundMetric(pt.DeltaFromBaseline))}）";
+            : $"（较封顶基准 {(pt.DeltaFromBaseline > 0m ? "+" : string.Empty)}{FinanceMath.FormatMetric(pt.DeltaFromBaseline)}）";
 
         var priceLine = new TextBlock
         {
-            Text = $"{priceLabel}：¥ {FinanceMath.FormatExact(FinanceMath.RoundMetric(pt.PlotPrice))}  {deltaText}",
+            Text = $"{priceLabel}：¥ {FinanceMath.FormatMetric(pt.PlotPrice)}  {deltaText}",
             FontSize = 12,
             FontWeight = FontWeights.Bold,
             Foreground = CreateBrush("#111827"),
@@ -429,8 +429,8 @@ public partial class MaterialPriceTrendChart : UserControl
 
         // 第三行：单号/引用/规则与重量细节
         string weightInfo = pt.AppliedPricingMode == PricingMode.WeightCappedKg
-            ? $"送货重 {FormatNullableDecimal(pt.DeliveryWeight)} kg / 图重 {FinanceMath.FormatExact(pt.AppliedDrawingWeight)} kg · 计价重 {FinanceMath.FormatExact(pt.BillableUnitWeight)} kg · 公斤价 ¥{FinanceMath.FormatExact(pt.AppliedUnitPrice)}"
-            : $"按数量固定 · 单价 ¥{FinanceMath.FormatExact(pt.AppliedUnitPrice)}";
+            ? $"送货重 {FormatNullableDecimal(pt.DeliveryWeight)} kg / 图重 {FinanceMath.FormatMetric(pt.AppliedDrawingWeight)} kg · 计价重 {FinanceMath.FormatMetric(pt.BillableUnitWeight)} kg · 公斤价 ¥{FinanceMath.FormatMetric(pt.AppliedUnitPrice)}"
+            : $"按数量固定 · 单价 ¥{FinanceMath.FormatMetric(pt.AppliedUnitPrice)}";
 
         panel.Children.Add(new TextBlock
         {
@@ -441,7 +441,7 @@ public partial class MaterialPriceTrendChart : UserControl
         });
         panel.Children.Add(new TextBlock
         {
-            Text = $"{weightInfo} · 数量 {FinanceMath.FormatExact(pt.Quantity)} · 税率 {pt.AppliedTaxRate:P0} · 价税合计 ¥{FinanceMath.FormatAmount4(pt.GrossAmount)}",
+            Text = $"{weightInfo} · 数量 {FinanceMath.FormatMetric(pt.Quantity)} · 税率 {pt.AppliedTaxRate:P0} · 价税合计 ¥{FinanceMath.FormatAmount2(pt.GrossAmount)}",
             FontSize = 10.5,
             Foreground = CreateBrush("#4B5563"),
             TextWrapping = TextWrapping.Wrap,
@@ -474,7 +474,7 @@ public partial class MaterialPriceTrendChart : UserControl
 
         var priceText = new TextBlock
         {
-            Text = $"¥ {FinanceMath.FormatExact(FinanceMath.RoundMetric(seg.PlotPrice))}",
+            Text = $"¥ {FinanceMath.FormatMetric(seg.PlotPrice)}",
             FontSize = 12,
             FontWeight = FontWeights.SemiBold,
             Foreground = isVoided ? CreateBrush("#6B7280") : CreateBrush("#111827"),
@@ -517,8 +517,8 @@ public partial class MaterialPriceTrendChart : UserControl
 
         string endText = seg.IsOpenEnded ? "长期有效" : $"{seg.EffectiveTo:yyyy-MM-dd}";
         string calcFormula = seg.PricingMode == PricingMode.WeightCappedKg
-            ? $"公斤价 ¥{FinanceMath.FormatExact(seg.RawUnitPrice)} × 图重 {FinanceMath.FormatExact(seg.DrawingWeight)}kg = 含税 ¥{FinanceMath.FormatExact(FinanceMath.RoundMetric(seg.BaselineUnitGrossPrice))} / 未税 ¥{FinanceMath.FormatExact(seg.BaselineUnitNetPrice)}"
-            : $"按件含税 ¥{FinanceMath.FormatExact(seg.BaselineUnitGrossPrice)} / 未税 ¥{FinanceMath.FormatExact(seg.BaselineUnitNetPrice)}";
+            ? $"公斤价 ¥{FinanceMath.FormatMetric(seg.RawUnitPrice)} × 图重 {FinanceMath.FormatMetric(seg.DrawingWeight)}kg = 含税 ¥{FinanceMath.FormatMetric(seg.BaselineUnitGrossPrice)} / 未税 ¥{FinanceMath.FormatMetric(seg.BaselineUnitNetPrice)}"
+            : $"按件含税 ¥{FinanceMath.FormatMetric(seg.BaselineUnitGrossPrice)} / 未税 ¥{FinanceMath.FormatMetric(seg.BaselineUnitNetPrice)}";
 
         stack.Children.Add(new TextBlock
         {
@@ -541,7 +541,7 @@ public partial class MaterialPriceTrendChart : UserControl
     }
 
     private static string FormatNullableDecimal(decimal? value) =>
-        value.HasValue ? FinanceMath.FormatExact(value.Value) : "-";
+        value.HasValue ? FinanceMath.FormatMetric(value.Value) : "-";
 
     private static SolidColorBrush CreateBrush(string hex)
     {
@@ -1554,13 +1554,7 @@ public partial class MaterialPriceTrendChart : UserControl
             return mult * mag;
         }
 
-        private static int ResolveDecimalsForStep(decimal step)
-        {
-            if (step >= 1m) return 2;
-            if (step >= 0.1m) return 2;
-            if (step >= 0.01m) return 3;
-            return 4;
-        }
+        private static int ResolveDecimalsForStep(decimal step) => 2;
 
         private static string FormatYTick(decimal value, int decimals) =>
             value.ToString($"N{decimals}", CultureInfo.InvariantCulture);

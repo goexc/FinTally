@@ -115,7 +115,7 @@
 
                 <Border Background="#EFF6FF" BorderBrush="#BFDBFE" BorderThickness="1" CornerRadius="8" Padding="12,10">
                     <StackPanel>
-                        <TextBlock Text="累计价税合计（4位精度）" FontSize="11.5" Foreground="#1E40AF" />
+                        <TextBlock Text="累计价税合计（2位精度）" FontSize="11.5" Foreground="#1E40AF" />
                         <TextBlock Text="{Binding TotalGrossAmountDisplay, StringFormat=¥ {0}}" FontSize="20" FontWeight="Bold" Foreground="#1D4ED8" Margin="0,5,0,0" />
                         <TextBlock Text="{Binding TotalNetAmountDisplay, StringFormat=非税 ¥ {0}}" FontSize="11.5" Foreground="#1E3A8A" Margin="0,4,0,0" />
                     </StackPanel>
@@ -138,7 +138,7 @@
                             <RowDefinition Height="Auto" />
                         </Grid.RowDefinitions>
 
-                        <TextBlock Grid.Row="0" Grid.Column="0" Text="累计税额（4位）：" FontSize="12.5" Foreground="#6B7280" Margin="0,3" />
+                        <TextBlock Grid.Row="0" Grid.Column="0" Text="累计税额（2位）：" FontSize="12.5" Foreground="#6B7280" Margin="0,3" />
                         <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding TotalTaxAmountDisplay, StringFormat=¥ {0}}" FontSize="12.5" FontWeight="SemiBold" Margin="0,3" />
 
                         <TextBlock Grid.Row="1" Grid.Column="0" Text="最近导入批次：" FontSize="12.5" Foreground="#6B7280" Margin="0,3" />
@@ -151,7 +151,7 @@
                         <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding DataRootDisplay}" FontSize="12.5" FontFamily="Consolas" TextWrapping="Wrap" Margin="0,3" />
 
                         <TextBlock Grid.Row="4" Grid.Column="0" Text="核算精度规范：" FontSize="12.5" Foreground="#6B7280" Margin="0,3" />
-                        <TextBlock Grid.Row="4" Grid.Column="1" Text="128位高精度十进制中间不舍入 · 金额4位标准四舍五入 · 单件偏差仅负值与0 · SQLite 定点整型零漂移" FontSize="12.5" Margin="0,3" />
+                        <TextBlock Grid.Row="4" Grid.Column="1" Text="128位高精度十进制 · 金额与度量统一2位标准四舍五入 · 单件偏差仅负值与0 · SQLite 定点整型零漂移" FontSize="12.5" Margin="0,3" />
                     </Grid>
                 </StackPanel>
             </Border>

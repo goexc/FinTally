@@ -131,8 +131,8 @@
                             <DataGridTextColumn Header="规格型号(图号)" Binding="{Binding RawSpecText}" Width="160" />
                             <DataGridTextColumn Header="货品名称" Binding="{Binding MaterialName}" Width="140" />
                             <DataGridTextColumn Header="计价方式" Binding="{Binding PricingModeDisplay}" Width="110" />
-                            <DataGridTextColumn Header="图纸重量(kg)" Binding="{Binding DrawingWeight}" Width="102" HeaderStyle="{StaticResource MetricWeightHeaderStyle}" CellStyle="{StaticResource MetricWeightCellStyle}" ElementStyle="{StaticResource MetricWeightTextStyle}" />
-                            <DataGridTextColumn Header="批准含税价" Binding="{Binding UnitPrice}" Width="90" HeaderStyle="{StaticResource MetricBasePriceHeaderStyle}" CellStyle="{StaticResource MetricBasePriceCellStyle}" ElementStyle="{StaticResource MetricBasePriceTextStyle}" />
+                            <DataGridTextColumn Header="图纸重量(kg)" Binding="{Binding DrawingWeight, StringFormat=0.##}" Width="102" HeaderStyle="{StaticResource MetricWeightHeaderStyle}" CellStyle="{StaticResource MetricWeightCellStyle}" ElementStyle="{StaticResource MetricWeightTextStyle}" />
+                            <DataGridTextColumn Header="批准含税价" Binding="{Binding UnitPrice, StringFormat=0.##}" Width="90" HeaderStyle="{StaticResource MetricBasePriceHeaderStyle}" CellStyle="{StaticResource MetricBasePriceCellStyle}" ElementStyle="{StaticResource MetricBasePriceTextStyle}" />
                             <DataGridTextColumn Header="税率" Binding="{Binding TaxRate, StringFormat=P0}" Width="60" HeaderStyle="{StaticResource MetricTaxRateHeaderStyle}" CellStyle="{StaticResource MetricTaxRateCellStyle}" ElementStyle="{StaticResource MetricTaxRateTextStyle}" />
                             <DataGridTextColumn Header="起始日期" Binding="{Binding EffectiveFrom, StringFormat=yyyy-MM-dd}" Width="92" />
                             <DataGridTextColumn Header="终止日期" Binding="{Binding EffectiveTo, StringFormat=yyyy-MM-dd}" Width="92" />

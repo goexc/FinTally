@@ -46,7 +46,7 @@
                     <ui:Button Content="导出平铺汇总表" Command="{Binding ExportFlatSummaryCommand}" Margin="0,0,5,0" />
                     <ui:Button Content="导出标准采购开单"
                                Command="{Binding ExportFormatACommand}"
-                               ToolTip="按单号纵向拼接导出 15 列标准采购开单（含税率、核算金额、重量偏差与 4 位小数）"
+                               ToolTip="按单号纵向拼接导出 15 列标准采购开单（含税率、核算金额、重量偏差与 2 位小数）"
                                Margin="0,0,5,0" />
                     <ui:Button Content="重算筛选范围" Command="{Binding RecalculateScopeCommand}" Margin="0,0,5,0" />
                     <ui:Button Content="一键核算待处理/异常" Appearance="Primary" Command="{Binding RunPendingCalculationCommand}" />
@@ -54,7 +54,7 @@
             </StackPanel>
 
             <StackPanel VerticalAlignment="Center">
-                <TextBlock Text="财务核算中心（公斤封顶 · 4 位小数精度）" FontSize="18" FontWeight="SemiBold" Foreground="#111827" TextTrimming="CharacterEllipsis" />
+                <TextBlock Text="财务核算中心（公斤封顶 · 2 位小数精度）" FontSize="18" FontWeight="SemiBold" Foreground="#111827" TextTrimming="CharacterEllipsis" />
                 <TextBlock Text="{Binding StatusMessage}" FontSize="11.5" Foreground="#4B5563" Margin="0,2,0,0" TextWrapping="Wrap" />
             </StackPanel>
         </DockPanel>
@@ -169,27 +169,27 @@
                 <DataGridTextColumn Header="发票号" Binding="{Binding InvoiceNo}" Width="90" />
                 <DataGridTextColumn Header="货品名称" Binding="{Binding MaterialName}" Width="120" />
                 <DataGridTextColumn Header="规格(图号)" Binding="{Binding Spec}" Width="140" />
-                <DataGridTextColumn Header="数量" Binding="{Binding Quantity}" Width="70" HeaderStyle="{StaticResource MetricQuantityHeaderStyle}" CellStyle="{StaticResource MetricQuantityCellStyle}" ElementStyle="{StaticResource MetricQuantityTextStyle}" />
+                <DataGridTextColumn Header="数量" Binding="{Binding Quantity, StringFormat=0.##}" Width="70" HeaderStyle="{StaticResource MetricQuantityHeaderStyle}" CellStyle="{StaticResource MetricQuantityCellStyle}" ElementStyle="{StaticResource MetricQuantityTextStyle}" />
                 <DataGridTextColumn Header="计价方式" Binding="{Binding PricingModeDisplay}" Width="68" />
                 <DataGridTextColumn Header="备注" Binding="{Binding Remark}" Width="105" />
                 <DataGridTextColumn Header="引用单号" Binding="{Binding RefDocNo}" Width="130" />
                 <DataGridTextColumn Header="匹配年月" Binding="{Binding RefYearMonth}" Width="72" />
-                <DataGridTextColumn Header="送货重量" Binding="{Binding DeliveryWeight}" Width="80" HeaderStyle="{StaticResource MetricWeightHeaderStyle}" CellStyle="{StaticResource MetricWeightCellStyle}" ElementStyle="{StaticResource MetricWeightTextStyle}" />
-                <DataGridTextColumn Header="图纸重量" Binding="{Binding AppliedDrawingWeight}" Width="80" HeaderStyle="{StaticResource MetricWeightHeaderStyle}" CellStyle="{StaticResource MetricWeightCellStyle}" ElementStyle="{StaticResource MetricWeightTextStyle}" />
-                <DataGridTextColumn Header="送货-图纸(偏差)" Binding="{Binding UnitWeightDeviation}" Width="118" HeaderStyle="{StaticResource MetricWeightDeviationHeaderStyle}" CellStyle="{StaticResource MetricWeightDeviationCellStyle}" ElementStyle="{StaticResource MetricWeightDeviationTextStyle}" />
+                <DataGridTextColumn Header="送货重量" Binding="{Binding DeliveryWeight, StringFormat=0.##}" Width="80" HeaderStyle="{StaticResource MetricWeightHeaderStyle}" CellStyle="{StaticResource MetricWeightCellStyle}" ElementStyle="{StaticResource MetricWeightTextStyle}" />
+                <DataGridTextColumn Header="图纸重量" Binding="{Binding AppliedDrawingWeight, StringFormat=0.##}" Width="80" HeaderStyle="{StaticResource MetricWeightHeaderStyle}" CellStyle="{StaticResource MetricWeightCellStyle}" ElementStyle="{StaticResource MetricWeightTextStyle}" />
+                <DataGridTextColumn Header="送货-图纸(偏差)" Binding="{Binding UnitWeightDeviation, StringFormat=0.##}" Width="118" HeaderStyle="{StaticResource MetricWeightDeviationHeaderStyle}" CellStyle="{StaticResource MetricWeightDeviationCellStyle}" ElementStyle="{StaticResource MetricWeightDeviationTextStyle}" />
                 <DataGridCheckBoxColumn Header="超重封顶" Binding="{Binding IsOverweightCapped}" Width="66" />
-                <DataGridTextColumn Header="公斤/固定价" Binding="{Binding AppliedUnitPrice}" Width="94" HeaderStyle="{StaticResource MetricBasePriceHeaderStyle}" CellStyle="{StaticResource MetricBasePriceCellStyle}" ElementStyle="{StaticResource MetricBasePriceTextStyle}" />
-                <DataGridTextColumn Header="含税单价(全精度)" Binding="{Binding ComputedUnitPriceExact}" Width="126" HeaderStyle="{StaticResource MetricUnitPriceHeaderStyle}" CellStyle="{StaticResource MetricUnitPriceCellStyle}" ElementStyle="{StaticResource MetricUnitPriceTextStyle}" />
-                <DataGridTextColumn Header="金额(非税)" Binding="{Binding NetAmount, StringFormat=F4}" Width="100" HeaderStyle="{StaticResource MetricNetAmountHeaderStyle}" CellStyle="{StaticResource MetricNetAmountCellStyle}" ElementStyle="{StaticResource MetricNetAmountTextStyle}" />
+                <DataGridTextColumn Header="公斤/固定价" Binding="{Binding AppliedUnitPrice, StringFormat=0.##}" Width="94" HeaderStyle="{StaticResource MetricBasePriceHeaderStyle}" CellStyle="{StaticResource MetricBasePriceCellStyle}" ElementStyle="{StaticResource MetricBasePriceTextStyle}" />
+                <DataGridTextColumn Header="含税单价(2位)" Binding="{Binding ComputedUnitPriceExact}" Width="110" HeaderStyle="{StaticResource MetricUnitPriceHeaderStyle}" CellStyle="{StaticResource MetricUnitPriceCellStyle}" ElementStyle="{StaticResource MetricUnitPriceTextStyle}" />
+                <DataGridTextColumn Header="金额(非税)" Binding="{Binding NetAmount, StringFormat=F2}" Width="100" HeaderStyle="{StaticResource MetricNetAmountHeaderStyle}" CellStyle="{StaticResource MetricNetAmountCellStyle}" ElementStyle="{StaticResource MetricNetAmountTextStyle}" />
                 <DataGridTextColumn Header="税率" Binding="{Binding AppliedTaxRate, StringFormat=P0}" Width="56" HeaderStyle="{StaticResource MetricTaxRateHeaderStyle}" CellStyle="{StaticResource MetricTaxRateCellStyle}" ElementStyle="{StaticResource MetricTaxRateTextStyle}" />
-                <DataGridTextColumn Header="税额" Binding="{Binding TaxAmount, StringFormat=F4}" Width="90" HeaderStyle="{StaticResource MetricTaxAmountHeaderStyle}" CellStyle="{StaticResource MetricTaxAmountCellStyle}" ElementStyle="{StaticResource MetricTaxAmountTextStyle}" />
-                <DataGridTextColumn Header="价税合计" Binding="{Binding GrossAmount, StringFormat=F4}" Width="100" HeaderStyle="{StaticResource MetricGrossAmountHeaderStyle}" CellStyle="{StaticResource MetricGrossAmountCellStyle}" ElementStyle="{StaticResource MetricGrossAmountTextStyle}" />
+                <DataGridTextColumn Header="税额" Binding="{Binding TaxAmount, StringFormat=F2}" Width="90" HeaderStyle="{StaticResource MetricTaxAmountHeaderStyle}" CellStyle="{StaticResource MetricTaxAmountCellStyle}" ElementStyle="{StaticResource MetricTaxAmountTextStyle}" />
+                <DataGridTextColumn Header="价税合计" Binding="{Binding GrossAmount, StringFormat=F2}" Width="100" HeaderStyle="{StaticResource MetricGrossAmountHeaderStyle}" CellStyle="{StaticResource MetricGrossAmountCellStyle}" ElementStyle="{StaticResource MetricGrossAmountTextStyle}" />
                 <DataGridTextColumn Header="核算状态" Binding="{Binding CalcStatusDisplay}" Width="105" />
                 <DataGridCheckBoxColumn Header="锁定" Binding="{Binding IsLocked}" Width="46" />
             </DataGrid.Columns>
         </DataGrid>
 
-        <!-- 底部 4 位精确合计与分页栏 -->
+        <!-- 底部 2 位精确合计与分页栏 -->
         <Border Grid.Row="5" Background="#EFF6FF" BorderBrush="#BFDBFE" BorderThickness="1" CornerRadius="6" Padding="10,5" Margin="0,6,0,0">
             <DockPanel>
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">

@@ -47,8 +47,8 @@
                     <DataGridTextColumn Header="起始日期" Binding="{Binding EffectiveFrom, StringFormat=yyyy-MM-dd}" Width="95" />
                     <DataGridTextColumn Header="终止日期" Binding="{Binding EffectiveTo, StringFormat=yyyy-MM-dd}" Width="95" />
                     <DataGridTextColumn Header="计价方式" Binding="{Binding PricingModeDisplay}" Width="115" />
-                    <DataGridTextColumn Header="图纸重量" Binding="{Binding DrawingWeight}" Width="80" HeaderStyle="{StaticResource MetricWeightHeaderStyle}" CellStyle="{StaticResource MetricWeightCellStyle}" ElementStyle="{StaticResource MetricWeightTextStyle}" />
-                    <DataGridTextColumn Header="批准单价" Binding="{Binding UnitPrice}" Width="85" HeaderStyle="{StaticResource MetricBasePriceHeaderStyle}" CellStyle="{StaticResource MetricBasePriceCellStyle}" ElementStyle="{StaticResource MetricBasePriceTextStyle}" />
+                    <DataGridTextColumn Header="图纸重量" Binding="{Binding DrawingWeight, StringFormat=0.##}" Width="80" HeaderStyle="{StaticResource MetricWeightHeaderStyle}" CellStyle="{StaticResource MetricWeightCellStyle}" ElementStyle="{StaticResource MetricWeightTextStyle}" />
+                    <DataGridTextColumn Header="批准单价" Binding="{Binding UnitPrice, StringFormat=0.##}" Width="85" HeaderStyle="{StaticResource MetricBasePriceHeaderStyle}" CellStyle="{StaticResource MetricBasePriceCellStyle}" ElementStyle="{StaticResource MetricBasePriceTextStyle}" />
                     <DataGridTextColumn Header="税率" Binding="{Binding TaxRate, StringFormat=P0}" Width="60" HeaderStyle="{StaticResource MetricTaxRateHeaderStyle}" CellStyle="{StaticResource MetricTaxRateCellStyle}" ElementStyle="{StaticResource MetricTaxRateTextStyle}" />
                     <DataGridTextColumn Header="备注" Binding="{Binding PriceRemark}" Width="*" />
                 </DataGrid.Columns>

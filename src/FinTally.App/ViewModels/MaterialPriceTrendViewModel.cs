@@ -646,7 +646,7 @@ public sealed partial class MaterialPriceTrendViewModel
 
         if (s.CurrentLowestPrice.HasValue)
         {
-            KpiCurrentLowestValue = $"¥ {FinanceMath.FormatExact(FinanceMath.RoundMetric(s.CurrentLowestPrice.Value))}";
+            KpiCurrentLowestValue = $"¥ {FinanceMath.FormatMetric(s.CurrentLowestPrice.Value)}";
             KpiCurrentLowestCaption = $"{s.CurrentLowestSupplierName}（{(s.IsCurrentPriceAsOfToday ? "今日生效" : "最新有效规则")}）";
         }
         else
@@ -658,7 +658,7 @@ public sealed partial class MaterialPriceTrendViewModel
         if (s.HistoricalMinPrice.HasValue && s.HistoricalMaxPrice.HasValue)
         {
             KpiPriceRangeValue =
-                $"¥ {FinanceMath.FormatExact(FinanceMath.RoundMetric(s.HistoricalMinPrice.Value))} ~ {FinanceMath.FormatExact(FinanceMath.RoundMetric(s.HistoricalMaxPrice.Value))}";
+                $"¥ {FinanceMath.FormatMetric(s.HistoricalMinPrice.Value)} ~ {FinanceMath.FormatMetric(s.HistoricalMaxPrice.Value)}";
             KpiPriceRangeCaption = s.HistoricalMinSupplierName == s.HistoricalMaxSupplierName
                 ? $"低/高均来自 {s.HistoricalMinSupplierName}"
                 : $"低：{s.HistoricalMinSupplierName} | 高：{s.HistoricalMaxSupplierName}";
@@ -708,13 +708,13 @@ public sealed partial class MaterialPriceTrendViewModel
             if (r.UnitPrice.HasValue)
             {
                 decimal gross = r.PricingMode == PricingMode.WeightCappedKg
-                    ? r.DrawingWeight * r.UnitPrice.Value
-                    : r.UnitPrice.Value;
+                    ? FinanceMath.RoundMetric(FinanceMath.RoundMetric(r.DrawingWeight) * FinanceMath.RoundMetric(r.UnitPrice.Value))
+                    : FinanceMath.RoundMetric(r.UnitPrice.Value);
                 decimal net = r.TaxRate == 0m
                     ? gross
                     : FinanceMath.RoundMetric(gross / (1m + r.TaxRate));
-                baseGrossText = FinanceMath.FormatExact(FinanceMath.RoundMetric(gross));
-                baseNetText = FinanceMath.FormatExact(net);
+                baseGrossText = FinanceMath.FormatMetric(gross);
+                baseNetText = FinanceMath.FormatMetric(net);
             }
 
             string effToDisplay = MaterialPriceTrendBuilder.IsOpenEndedDate(r.EffectiveTo)
@@ -729,7 +729,7 @@ public sealed partial class MaterialPriceTrendViewModel
                 PricingModeDisplay: r.PricingModeDisplay,
                 DrawingWeight: r.DrawingWeight,
                 UnitPrice: r.UnitPrice,
-                UnitPriceDisplay: r.UnitPrice.HasValue ? FinanceMath.FormatExact(r.UnitPrice.Value) : "待批价",
+                UnitPriceDisplay: r.UnitPrice.HasValue ? FinanceMath.FormatMetric(r.UnitPrice.Value) : "待批价",
                 BaselineUnitGrossDisplay: baseGrossText,
                 BaselineUnitNetDisplay: baseNetText,
                 TaxRate: r.TaxRate,
@@ -745,9 +745,10 @@ public sealed partial class MaterialPriceTrendViewModel
                      .OrderByDescending(x => x.DocDate)
                      .ThenByDescending(x => x.PurchaseItemId))
         {
+            decimal roundedUnitGross = FinanceMath.RoundMetric(s.ComputedUnitPrice);
             decimal netUnit = s.AppliedTaxRate == 0m
-                ? s.ComputedUnitPrice
-                : FinanceMath.RoundMetric(s.ComputedUnitPrice / (1m + s.AppliedTaxRate));
+                ? roundedUnitGross
+                : FinanceMath.RoundMetric(roundedUnitGross / (1m + s.AppliedTaxRate));
 
             SettlementDeviationKind devKind = s.AppliedPricingMode == PricingMode.WeightCappedKg && s.IsOverweightCapped
                 ? SettlementDeviationKind.OverweightCapped
@@ -769,8 +770,8 @@ public sealed partial class MaterialPriceTrendViewModel
                 AppliedDrawingWeight: s.AppliedDrawingWeight,
                 UnitWeightDeviation: s.UnitWeightDeviation,
                 AppliedUnitPrice: s.AppliedUnitPrice,
-                ComputedUnitPriceExact: FinanceMath.FormatExact(FinanceMath.RoundMetric(s.ComputedUnitPrice)),
-                UnitNetPriceDisplay: FinanceMath.FormatExact(netUnit),
+                ComputedUnitPriceExact: FinanceMath.FormatMetric(roundedUnitGross),
+                UnitNetPriceDisplay: FinanceMath.FormatMetric(netUnit),
                 AppliedTaxRate: s.AppliedTaxRate,
                 GrossAmount: s.GrossAmount,
                 DeviationKindDisplay: devKind.ToDisplayText(),
