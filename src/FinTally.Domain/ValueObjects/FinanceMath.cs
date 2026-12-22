@@ -151,7 +151,4 @@ public static class FinanceMath
     /// <summary>固定 2 位小数格式化（用于金额展示与核对）。</summary>
     public static string FormatAmount2(decimal value) =>
         RoundAmount(value).ToString("F2", CultureInfo.InvariantCulture);
-
-    /// <summary>过渡兼容别名（待全链路调用方切换至 FormatAmount2 后移除）。</summary>
-    public static string FormatAmount4(decimal value) => FormatAmount2(value);
 }
