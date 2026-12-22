@@ -28,9 +28,9 @@ public sealed record PricingCalculationResult(
 /// <summary>
 /// 财务核心计价与价税反算引擎。
 /// 规则：
-/// 1. 公斤封顶模式：计价单重 = min(送货重量, 图纸重量)；单件偏差重量 = 送货重量 &lt; 图纸重量 ? (送货重量 - 图纸重量) : 0（仅负值与 0，不记录总偏差）。
-/// 2. 单件含税价 = 计价单重 × 含税公斤单价（中间不舍入，保留 128 位 decimal 全精度）。
-/// 3. 价税合计 = Round(单件含税价 × 数量, 4, AwayFromZero)；金额(非税) = Round(价税合计 / (1 + 税率), 4, AwayFromZero)；税额 = 价税合计 - 非税金额。
+/// 1. 公斤封顶模式：重量、单价、数量统一按 2 位小数标准四舍五入（AwayFromZero）；计价单重 = min(送货重量, 图纸重量)；单件偏差重量 = 送货重量 &lt; 图纸重量 ? (送货重量 - 图纸重量) : 0（仅负值与 0，不记录总偏差）。
+/// 2. 单件含税价 = Round(计价单重 × 含税公斤单价, 2, AwayFromZero)（按件固定模式取 2 位含税单价）。
+/// 3. 价税合计 = Round(单件含税价 × 数量, 2, AwayFromZero)；金额(非税) = Round(价税合计 / (1 + 税率), 2, AwayFromZero)；税额 = 价税合计 - 非税金额。
 /// </summary>
 public static class PricingCalculator
 {
@@ -56,7 +56,8 @@ public static class PricingCalculator
 
     private static PricingCalculationResult CalculateWeightCapped(PricingCalculationInput input)
     {
-        if (input.DrawingWeight <= 0m)
+        decimal drawingWeight = FinanceMath.RoundMetric(input.DrawingWeight);
+        if (input.DrawingWeight <= 0m || drawingWeight <= 0m)
         {
             throw new ArgumentOutOfRangeException(nameof(input), "公斤封顶模式下，图纸重量必须大于 0。");
         }
@@ -66,13 +67,16 @@ public static class PricingCalculator
             throw new ArgumentException("公斤封顶模式下，必须提供送货重量。", nameof(input));
         }
 
-        decimal deliveryWeight = input.DeliveryWeight.Value;
-        if (deliveryWeight < 0m)
+        if (input.DeliveryWeight.Value < 0m)
         {
             throw new ArgumentOutOfRangeException(nameof(input), "送货重量不能为负数。");
         }
 
-        decimal drawingWeight = input.DrawingWeight;
+        decimal deliveryWeight = FinanceMath.RoundMetric(input.DeliveryWeight.Value);
+        decimal unitPrice = FinanceMath.RoundMetric(input.UnitPrice);
+        decimal quantity = FinanceMath.RoundMetric(input.Quantity);
+        decimal taxRate = FinanceMath.RoundTaxRate(input.TaxRate);
+
         bool isOverweightCapped = deliveryWeight > drawingWeight;
         decimal billableUnitWeight = isOverweightCapped ? drawingWeight : deliveryWeight;
 
@@ -81,11 +85,11 @@ public static class PricingCalculator
             ? FinanceMath.RoundMetric(deliveryWeight - drawingWeight)
             : 0m;
 
-        // 单件含税价中间不舍入，保留 128 位 decimal 全精度直接参与数量乘法
-        decimal computedUnitPrice = billableUnitWeight * input.UnitPrice;
+        // 单件含税价按 2 位小数标准四舍五入（AwayFromZero）
+        decimal computedUnitPrice = FinanceMath.RoundMetric(billableUnitWeight * unitPrice);
 
         (decimal grossAmount, decimal netAmount, decimal taxAmount) =
-            ComputeTaxBreakdown(computedUnitPrice, input.Quantity, input.TaxRate);
+            ComputeTaxBreakdown(computedUnitPrice, quantity, taxRate);
 
         return new PricingCalculationResult(
             AppliedPricingMode: PricingMode.WeightCappedKg,
@@ -93,10 +97,10 @@ public static class PricingCalculator
             BillableUnitWeight: billableUnitWeight,
             UnitWeightDeviation: unitWeightDeviation,
             IsOverweightCapped: isOverweightCapped,
-            AppliedUnitPrice: input.UnitPrice,
+            AppliedUnitPrice: unitPrice,
             ComputedUnitPrice: computedUnitPrice,
-            ComputedUnitPriceExact: FinanceMath.FormatExact(computedUnitPrice),
-            AppliedTaxRate: input.TaxRate,
+            ComputedUnitPriceExact: FinanceMath.FormatMetric(computedUnitPrice),
+            AppliedTaxRate: taxRate,
             NetAmount: netAmount,
             TaxAmount: taxAmount,
             GrossAmount: grossAmount);
@@ -104,21 +108,25 @@ public static class PricingCalculator
 
     private static PricingCalculationResult CalculateFixedUnitPrice(PricingCalculationInput input)
     {
-        decimal computedUnitPrice = input.UnitPrice;
+        decimal drawingWeight = FinanceMath.RoundMetric(input.DrawingWeight);
+        decimal unitPrice = FinanceMath.RoundMetric(input.UnitPrice);
+        decimal quantity = FinanceMath.RoundMetric(input.Quantity);
+        decimal taxRate = FinanceMath.RoundTaxRate(input.TaxRate);
+        decimal computedUnitPrice = unitPrice;
 
         (decimal grossAmount, decimal netAmount, decimal taxAmount) =
-            ComputeTaxBreakdown(computedUnitPrice, input.Quantity, input.TaxRate);
+            ComputeTaxBreakdown(computedUnitPrice, quantity, taxRate);
 
         return new PricingCalculationResult(
             AppliedPricingMode: PricingMode.FixedUnitPrice,
-            AppliedDrawingWeight: input.DrawingWeight,
+            AppliedDrawingWeight: drawingWeight,
             BillableUnitWeight: 0m,
             UnitWeightDeviation: null,
             IsOverweightCapped: false,
-            AppliedUnitPrice: input.UnitPrice,
+            AppliedUnitPrice: unitPrice,
             ComputedUnitPrice: computedUnitPrice,
-            ComputedUnitPriceExact: FinanceMath.FormatExact(computedUnitPrice),
-            AppliedTaxRate: input.TaxRate,
+            ComputedUnitPriceExact: FinanceMath.FormatMetric(computedUnitPrice),
+            AppliedTaxRate: taxRate,
             NetAmount: netAmount,
             TaxAmount: taxAmount,
             GrossAmount: grossAmount);

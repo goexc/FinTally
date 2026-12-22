@@ -465,7 +465,7 @@ public static class MaterialPriceTrendBuilder
                 if (expectedNext == curr.Rule.EffectiveFrom)
                 {
                     // 相邻区间紧贴：记录垂直阶跃
-                    decimal delta = curr.PlotPrice - prev.PlotPrice;
+                    decimal delta = FinanceMath.RoundMetric(curr.PlotPrice - prev.PlotPrice);
                     decimal? pct = prev.PlotPrice > 0m
                         ? Math.Round(delta / prev.PlotPrice * 100m, 2, MidpointRounding.AwayFromZero)
                         : null;
@@ -518,7 +518,7 @@ public static class MaterialPriceTrendBuilder
                         continue;
                     }
 
-                    decimal unitGross = s.ComputedUnitPrice;
+                    decimal unitGross = FinanceMath.RoundMetric(s.ComputedUnitPrice);
                     decimal unitNet = s.AppliedTaxRate == 0m
                         ? unitGross
                         : FinanceMath.RoundMetric(unitGross / (1m + s.AppliedTaxRate));
@@ -527,8 +527,8 @@ public static class MaterialPriceTrendBuilder
                         : unitNet;
 
                     decimal baselineGross = s.AppliedPricingMode == PricingMode.WeightCappedKg
-                        ? s.AppliedDrawingWeight * s.AppliedUnitPrice
-                        : s.AppliedUnitPrice;
+                        ? FinanceMath.RoundMetric(FinanceMath.RoundMetric(s.AppliedDrawingWeight) * FinanceMath.RoundMetric(s.AppliedUnitPrice))
+                        : FinanceMath.RoundMetric(s.AppliedUnitPrice);
                     decimal baselineNet = s.AppliedTaxRate == 0m
                         ? baselineGross
                         : FinanceMath.RoundMetric(baselineGross / (1m + s.AppliedTaxRate));
@@ -576,7 +576,7 @@ public static class MaterialPriceTrendBuilder
                         UnitNetPrice: unitNet,
                         PlotPrice: plotPrice,
                         BaselinePlotPrice: baselinePlot,
-                        DeltaFromBaseline: plotPrice - baselinePlot,
+                        DeltaFromBaseline: FinanceMath.RoundMetric(plotPrice - baselinePlot),
                         AppliedTaxRate: s.AppliedTaxRate,
                         GrossAmount: s.GrossAmount,
                         IsLocked: s.IsLocked,
@@ -636,9 +636,9 @@ public static class MaterialPriceTrendBuilder
         MaterialPriceTrendRuleInput rule,
         PriceTrendMetric metric)
     {
-        decimal rawPrice = rule.UnitPrice!.Value;
+        decimal rawPrice = FinanceMath.RoundMetric(rule.UnitPrice!.Value);
         decimal baseGross = rule.PricingMode == PricingMode.WeightCappedKg
-            ? rule.DrawingWeight * rawPrice
+            ? FinanceMath.RoundMetric(FinanceMath.RoundMetric(rule.DrawingWeight) * rawPrice)
             : rawPrice;
 
         decimal baseNet = rule.TaxRate == 0m
@@ -838,7 +838,7 @@ public static class MaterialPriceTrendBuilder
                     ? " [图重变更]"
                     : string.Empty;
             latestChangeSummary =
-                $"{latestChange.SupplierName} {latestChange.TransitionDate:yyyy-MM-dd}：{sign}{FinanceMath.FormatExact(FinanceMath.RoundMetric(latestChange.PriceDelta))}{pctText}{reasonTag}";
+                $"{latestChange.SupplierName} {latestChange.TransitionDate:yyyy-MM-dd}：{sign}{FinanceMath.FormatMetric(latestChange.PriceDelta)}{pctText}{reasonTag}";
         }
 
         return new MaterialPriceTrendSummary(

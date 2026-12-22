@@ -55,14 +55,15 @@ public static partial class PurchaseRemarkWeightParser
         if (match.Success
             && decimal.TryParse(match.Groups["weight"].Value, NumberStyles.Number, CultureInfo.InvariantCulture, out decimal weightKg))
         {
-            if (weightKg <= 0m)
+            decimal roundedWeightKg = FinanceMath.RoundMetric(weightKg);
+            if (weightKg <= 0m || roundedWeightKg <= 0m)
             {
                 return new RemarkPricingParseResult(
                     Kind: RemarkPricingKind.UnrecognizedFormat,
                     InferredPricingMode: PricingMode.FixedUnitPrice,
                     ExtractedWeightKg: null,
                     UnitText: null,
-                    WarningMessage: $"备注「{normalized}」中的单重数值必须大于 0，暂按数量计价，请核对！");
+                    WarningMessage: $"备注「{normalized}」中的单重数值必须大于 0（保留 2 位小数后需大于 0），暂按数量计价，请核对！");
             }
 
             string unitText = match.Groups["unit"].Value.Trim();
@@ -72,13 +73,13 @@ public static partial class PurchaseRemarkWeightParser
                 && !string.Equals(unitText, normalizedItemUnit, StringComparison.OrdinalIgnoreCase))
             {
                 unitMismatchWarning =
-                    $"备注「{normalized}」单位（{unitText}）与单据单位（{normalizedItemUnit}）不一致，已提取 {FinanceMath.FormatExact(weightKg)} kg 按公斤计价，请核对。";
+                    $"备注「{normalized}」单位（{unitText}）与单据单位（{normalizedItemUnit}）不一致，已提取 {FinanceMath.FormatMetric(roundedWeightKg)} kg 按公斤计价，请核对。";
             }
 
             return new RemarkPricingParseResult(
                 Kind: RemarkPricingKind.WeightPerUnit,
                 InferredPricingMode: PricingMode.WeightCappedKg,
-                ExtractedWeightKg: weightKg,
+                ExtractedWeightKg: roundedWeightKg,
                 UnitText: unitText,
                 WarningMessage: unitMismatchWarning);
         }

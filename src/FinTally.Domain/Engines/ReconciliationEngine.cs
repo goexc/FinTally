@@ -141,7 +141,7 @@ public static class ReconciliationEngine
                         sup.RefDocNo ?? string.Empty,
                         sup.MaterialName,
                         sup.Spec,
-                        sup.GrossAmount,
+                        sup.GrossAmount.HasValue ? FinanceMath.RoundAmount(sup.GrossAmount.Value) : null,
                         $"供应商文件第 {sup.SourceRowNo} 行存在重复业务键（单号+引用单号+货品+规格）。"));
                     continue;
                 }
@@ -163,7 +163,7 @@ public static class ReconciliationEngine
                         sup.RefDocNo ?? string.Empty,
                         sup.MaterialName,
                         sup.Spec,
-                        sup.GrossAmount,
+                        sup.GrossAmount.HasValue ? FinanceMath.RoundAmount(sup.GrossAmount.Value) : null,
                         "供应商多出（我方选定对账范围内无此单据明细）。"));
                 }
             }
@@ -208,7 +208,7 @@ public static class ReconciliationEngine
                     sup.RefDocNo ?? string.Empty,
                     sup.MaterialName,
                     sup.Spec,
-                    sup.GrossAmount,
+                    sup.GrossAmount.HasValue ? FinanceMath.RoundAmount(sup.GrossAmount.Value) : null,
                     "供应商多出（降级匹配亦未在我方找到对应明细）。"));
             }
         }
@@ -228,7 +228,7 @@ public static class ReconciliationEngine
                     row.RefDocNo,
                     row.MaterialName,
                     row.Spec,
-                    row.GrossAmount.HasValue ? -row.GrossAmount.Value : null,
+                    row.GrossAmount.HasValue ? FinanceMath.RoundAmount(-row.GrossAmount.Value) : null,
                     "我方多出（供应商交货明细中未包含此记录）。"));
             }
         }
@@ -271,60 +271,75 @@ public static class ReconciliationEngine
             diffs.Add("[降级匹配需复核]");
         }
 
-        if (internalRow.Quantity != supplierRow.Quantity)
+        decimal intQty = FinanceMath.RoundMetric(internalRow.Quantity);
+        decimal supQty = FinanceMath.RoundMetric(supplierRow.Quantity);
+        if (intQty != supQty)
         {
             primaryDiffStatus ??= ReconcileMatchStatus.QtyDiff;
-            decimal diffQty = supplierRow.Quantity - internalRow.Quantity;
-            diffs.Add($"数量不符(我方 {FinanceMath.FormatExact(internalRow.Quantity)} vs 供应商 {FinanceMath.FormatExact(supplierRow.Quantity)}, 差 {diffQty:+#.######;-#.######;0})");
+            decimal diffQty = FinanceMath.RoundMetric(supQty - intQty);
+            diffs.Add($"数量不符(我方 {FinanceMath.FormatMetric(intQty)} vs 供应商 {FinanceMath.FormatMetric(supQty)}, 差 {diffQty:+0.##;-0.##;0})");
         }
 
-        if (supplierRow.DeliveryWeight.HasValue && internalRow.DeliveryWeight.HasValue
-            && internalRow.DeliveryWeight.Value != supplierRow.DeliveryWeight.Value)
+        if (supplierRow.DeliveryWeight.HasValue && internalRow.DeliveryWeight.HasValue)
         {
-            primaryDiffStatus ??= ReconcileMatchStatus.WeightDiff;
-            diffs.Add($"送货重量不符(我方 {FinanceMath.FormatExact(internalRow.DeliveryWeight.Value)} vs 供应商 {FinanceMath.FormatExact(supplierRow.DeliveryWeight.Value)})");
+            decimal intW = FinanceMath.RoundMetric(internalRow.DeliveryWeight.Value);
+            decimal supW = FinanceMath.RoundMetric(supplierRow.DeliveryWeight.Value);
+            if (intW != supW)
+            {
+                primaryDiffStatus ??= ReconcileMatchStatus.WeightDiff;
+                diffs.Add($"送货重量不符(我方 {FinanceMath.FormatMetric(intW)} vs 供应商 {FinanceMath.FormatMetric(supW)})");
+            }
         }
         else if (supplierRow.DeliveryWeight.HasValue && !internalRow.DeliveryWeight.HasValue)
         {
             primaryDiffStatus ??= ReconcileMatchStatus.WeightDiff;
-            diffs.Add($"我方缺失送货重量(供应商 {FinanceMath.FormatExact(supplierRow.DeliveryWeight.Value)})");
+            diffs.Add($"我方缺失送货重量(供应商 {FinanceMath.FormatMetric(supplierRow.DeliveryWeight.Value)})");
         }
         else if (!supplierRow.DeliveryWeight.HasValue && internalRow.DeliveryWeight.HasValue
                  && internalRow.DrawingWeight is > 0m)
         {
             primaryDiffStatus ??= ReconcileMatchStatus.WeightDiff;
-            diffs.Add($"供应商缺失送货重量(我方 {FinanceMath.FormatExact(internalRow.DeliveryWeight.Value)})");
+            diffs.Add($"供应商缺失送货重量(我方 {FinanceMath.FormatMetric(internalRow.DeliveryWeight.Value)})");
         }
 
-        if (supplierRow.DrawingWeight.HasValue && internalRow.DrawingWeight.HasValue
-            && internalRow.DrawingWeight.Value != supplierRow.DrawingWeight.Value)
+        if (supplierRow.DrawingWeight.HasValue && internalRow.DrawingWeight.HasValue)
         {
-            primaryDiffStatus ??= ReconcileMatchStatus.DeviationDiff;
-            diffs.Add($"图纸重量不符(我方 {FinanceMath.FormatExact(internalRow.DrawingWeight.Value)} vs 供应商 {FinanceMath.FormatExact(supplierRow.DrawingWeight.Value)})");
+            decimal intDraw = FinanceMath.RoundMetric(internalRow.DrawingWeight.Value);
+            decimal supDraw = FinanceMath.RoundMetric(supplierRow.DrawingWeight.Value);
+            if (intDraw != supDraw)
+            {
+                primaryDiffStatus ??= ReconcileMatchStatus.DeviationDiff;
+                diffs.Add($"图纸重量不符(我方 {FinanceMath.FormatMetric(intDraw)} vs 供应商 {FinanceMath.FormatMetric(supDraw)})");
+            }
         }
 
-        if (supplierRow.UnitWeightDeviation.HasValue && internalRow.UnitWeightDeviation.HasValue
-            && internalRow.UnitWeightDeviation.Value != supplierRow.UnitWeightDeviation.Value)
+        if (supplierRow.UnitWeightDeviation.HasValue && internalRow.UnitWeightDeviation.HasValue)
         {
-            primaryDiffStatus ??= ReconcileMatchStatus.DeviationDiff;
-            diffs.Add($"偏差重量不符(我方 {FinanceMath.FormatExact(internalRow.UnitWeightDeviation.Value)} vs 供应商 {FinanceMath.FormatExact(supplierRow.UnitWeightDeviation.Value)})");
+            decimal intDev = FinanceMath.RoundMetric(internalRow.UnitWeightDeviation.Value);
+            decimal supDev = FinanceMath.RoundMetric(supplierRow.UnitWeightDeviation.Value);
+            if (intDev != supDev)
+            {
+                primaryDiffStatus ??= ReconcileMatchStatus.DeviationDiff;
+                diffs.Add($"偏差重量不符(我方 {FinanceMath.FormatMetric(intDev)} vs 供应商 {FinanceMath.FormatMetric(supDev)})");
+            }
         }
 
-        // 含税单价核对（若双方均有值，保留 6 位小数口径校验）
+        // 含税单价核对（若双方均有值，按 2 位小数口径校验）
         if (supplierRow.UnitPrice.HasValue && internalRow.UnitPrice.HasValue)
         {
-            decimal diffUnitPrice = FinanceMath.RoundMetric(supplierRow.UnitPrice.Value - internalRow.UnitPrice.Value);
-            if (Math.Abs(diffUnitPrice) > 0.0001m)
+            decimal intUnitPrice = FinanceMath.RoundMetric(internalRow.UnitPrice.Value);
+            decimal supUnitPrice = FinanceMath.RoundMetric(supplierRow.UnitPrice.Value);
+            if (supUnitPrice != intUnitPrice)
             {
                 primaryDiffStatus ??= ReconcileMatchStatus.PriceOrAmountDiff;
-                diffs.Add($"含税单价不符(我方 {FinanceMath.FormatExact(internalRow.UnitPrice.Value)} vs 供应商 {FinanceMath.FormatExact(supplierRow.UnitPrice.Value)})");
+                diffs.Add($"含税单价不符(我方 {FinanceMath.FormatMetric(intUnitPrice)} vs 供应商 {FinanceMath.FormatMetric(supUnitPrice)})");
             }
         }
 
         // 税率核对（15 列标准采购开单必填税率列，发现不一致或缺失时在差异说明中显式标注）
         if (supplierRow.TaxRate.HasValue && internalRow.TaxRate.HasValue)
         {
-            decimal diffTaxRate = FinanceMath.RoundMetric(supplierRow.TaxRate.Value - internalRow.TaxRate.Value);
+            decimal diffTaxRate = FinanceMath.RoundTaxRate(supplierRow.TaxRate.Value - internalRow.TaxRate.Value);
             if (diffTaxRate != 0m)
             {
                 primaryDiffStatus ??= ReconcileMatchStatus.PriceOrAmountDiff;
@@ -345,63 +360,70 @@ public static class ReconciliationEngine
         // 独立校验价税合计、非税金额与税额三项（绝不因价税合计在容差内而跳过非税/税额，防止税率错误漏检！）
         decimal? diffGross = null;
         bool hasAnyToleranceDiff = false;
+        decimal roundedTolerance = FinanceMath.RoundAmount(toleranceAmount);
 
         if (supplierRow.GrossAmount.HasValue && internalRow.GrossAmount.HasValue)
         {
-            diffGross = FinanceMath.RoundAmount(supplierRow.GrossAmount.Value - internalRow.GrossAmount.Value);
+            decimal intGross = FinanceMath.RoundAmount(internalRow.GrossAmount.Value);
+            decimal supGross = FinanceMath.RoundAmount(supplierRow.GrossAmount.Value);
+            diffGross = FinanceMath.RoundAmount(supGross - intGross);
             if (diffGross.Value != 0m)
             {
-                if (Math.Abs(diffGross.Value) <= toleranceAmount)
+                if (Math.Abs(diffGross.Value) <= roundedTolerance)
                 {
                     hasAnyToleranceDiff = true;
-                    diffs.Add($"价税合计尾差 {FinanceMath.FormatAmount4(diffGross.Value)} 在容差 ±{FinanceMath.FormatAmount4(toleranceAmount)} 内");
+                    diffs.Add($"价税合计尾差 {FinanceMath.FormatAmount2(diffGross.Value)} 在容差 ±{FinanceMath.FormatAmount2(roundedTolerance)} 内");
                 }
                 else
                 {
                     primaryDiffStatus ??= ReconcileMatchStatus.PriceOrAmountDiff;
-                    diffs.Add($"价税合计不符(我方 {FinanceMath.FormatAmount4(internalRow.GrossAmount.Value)} vs 供应商 {FinanceMath.FormatAmount4(supplierRow.GrossAmount.Value)}, 差 {FinanceMath.FormatAmount4(diffGross.Value)})");
+                    diffs.Add($"价税合计不符(我方 {FinanceMath.FormatAmount2(intGross)} vs 供应商 {FinanceMath.FormatAmount2(supGross)}, 差 {FinanceMath.FormatAmount2(diffGross.Value)})");
                 }
             }
         }
         else if (supplierRow.GrossAmount.HasValue && !internalRow.GrossAmount.HasValue)
         {
             primaryDiffStatus ??= ReconcileMatchStatus.PriceOrAmountDiff;
-            diffGross = supplierRow.GrossAmount.Value;
+            diffGross = FinanceMath.RoundAmount(supplierRow.GrossAmount.Value);
             diffs.Add("我方尚未核算金额，供应商已填写价税合计");
         }
 
         if (supplierRow.NetAmount.HasValue && internalRow.NetAmount.HasValue)
         {
-            decimal diffNet = FinanceMath.RoundAmount(supplierRow.NetAmount.Value - internalRow.NetAmount.Value);
+            decimal intNet = FinanceMath.RoundAmount(internalRow.NetAmount.Value);
+            decimal supNet = FinanceMath.RoundAmount(supplierRow.NetAmount.Value);
+            decimal diffNet = FinanceMath.RoundAmount(supNet - intNet);
             if (diffNet != 0m)
             {
-                if (Math.Abs(diffNet) <= toleranceAmount)
+                if (Math.Abs(diffNet) <= roundedTolerance)
                 {
                     hasAnyToleranceDiff = true;
-                    diffs.Add($"非税金额尾差 {FinanceMath.FormatAmount4(diffNet)} 在容差内");
+                    diffs.Add($"非税金额尾差 {FinanceMath.FormatAmount2(diffNet)} 在容差内");
                 }
                 else
                 {
                     primaryDiffStatus ??= ReconcileMatchStatus.PriceOrAmountDiff;
-                    diffs.Add($"非税金额不符(我方 {FinanceMath.FormatAmount4(internalRow.NetAmount.Value)} vs 供应商 {FinanceMath.FormatAmount4(supplierRow.NetAmount.Value)}, 差 {FinanceMath.FormatAmount4(diffNet)})");
+                    diffs.Add($"非税金额不符(我方 {FinanceMath.FormatAmount2(intNet)} vs 供应商 {FinanceMath.FormatAmount2(supNet)}, 差 {FinanceMath.FormatAmount2(diffNet)})");
                 }
             }
         }
 
         if (supplierRow.TaxAmount.HasValue && internalRow.TaxAmount.HasValue)
         {
-            decimal diffTax = FinanceMath.RoundAmount(supplierRow.TaxAmount.Value - internalRow.TaxAmount.Value);
+            decimal intTax = FinanceMath.RoundAmount(internalRow.TaxAmount.Value);
+            decimal supTax = FinanceMath.RoundAmount(supplierRow.TaxAmount.Value);
+            decimal diffTax = FinanceMath.RoundAmount(supTax - intTax);
             if (diffTax != 0m)
             {
-                if (Math.Abs(diffTax) <= toleranceAmount)
+                if (Math.Abs(diffTax) <= roundedTolerance)
                 {
                     hasAnyToleranceDiff = true;
-                    diffs.Add($"税额尾差 {FinanceMath.FormatAmount4(diffTax)} 在容差内");
+                    diffs.Add($"税额尾差 {FinanceMath.FormatAmount2(diffTax)} 在容差内");
                 }
                 else
                 {
                     primaryDiffStatus ??= ReconcileMatchStatus.PriceOrAmountDiff;
-                    diffs.Add($"税额不符(我方 {FinanceMath.FormatAmount4(internalRow.TaxAmount.Value)} vs 供应商 {FinanceMath.FormatAmount4(supplierRow.TaxAmount.Value)}, 差 {FinanceMath.FormatAmount4(diffTax)})");
+                    diffs.Add($"税额不符(我方 {FinanceMath.FormatAmount2(intTax)} vs 供应商 {FinanceMath.FormatAmount2(supTax)}, 差 {FinanceMath.FormatAmount2(diffTax)})");
                 }
             }
         }
@@ -440,8 +462,8 @@ public static class ReconciliationEngine
             .Select(g =>
             {
                 ReconcileLineResult first = g.First();
-                decimal internalQty = g.Sum(x => x.InternalRow?.Quantity ?? 0m);
-                decimal supplierQty = g.Sum(x => x.SupplierRow?.Quantity ?? 0m);
+                decimal internalQty = FinanceMath.RoundMetric(g.Sum(x => x.InternalRow?.Quantity ?? 0m));
+                decimal supplierQty = FinanceMath.RoundMetric(g.Sum(x => x.SupplierRow?.Quantity ?? 0m));
                 decimal internalGross = FinanceMath.RoundAmount(g.Sum(x => x.InternalRow?.GrossAmount ?? 0m));
                 decimal supplierGross = FinanceMath.RoundAmount(g.Sum(x => x.SupplierRow?.GrossAmount ?? 0m));
                 int discrepancyLines = g.Count(x =>
@@ -455,7 +477,7 @@ public static class ReconciliationEngine
                     SupplierLineCount: g.Count(x => x.SupplierRow is not null),
                     InternalTotalQty: internalQty,
                     SupplierTotalQty: supplierQty,
-                    DiffQty: supplierQty - internalQty,
+                    DiffQty: FinanceMath.RoundMetric(supplierQty - internalQty),
                     InternalTotalGross: internalGross,
                     SupplierTotalGross: supplierGross,
                     DiffGross: FinanceMath.RoundAmount(supplierGross - internalGross),
