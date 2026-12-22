@@ -131,6 +131,8 @@ public sealed partial class SettingsBackupViewModel
     private readonly ISettingsRepository _settingsRepository;
     private readonly DatabaseOptions _databaseOptions;
     private readonly TrayPersistenceOptions _trayOptions;
+    private readonly ExportBehaviorOptions _exportOptions;
+    private readonly IExportedFileOpener _fileOpener;
     private readonly IWindowsAutoStartService _autoStartService;
     private readonly IStorageLocationService _storageLocationService;
     private readonly IApplicationLifecycleService _lifecycleService;
@@ -151,7 +153,7 @@ public sealed partial class SettingsBackupViewModel
     [ObservableProperty] private string _maxRetentionCountText;
     [ObservableProperty] private string _defaultToleranceText = "0.0000";
     [ObservableProperty] private bool _minimizeToTrayOnClose = true;
-    [ObservableProperty] private bool _minimizeToTrayOnMinimize;
+    [ObservableProperty] private bool _autoOpenExportedFile = true;
     [ObservableProperty] private bool _autoStartWithWindows;
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(PinBackupButtonText))] private BackupInfo? _selectedBackup;
     [ObservableProperty] private string _statusMessage = string.Empty;
@@ -170,6 +172,8 @@ public sealed partial class SettingsBackupViewModel
         ISettingsRepository settingsRepository,
         DatabaseOptions databaseOptions,
         TrayPersistenceOptions trayOptions,
+        ExportBehaviorOptions exportOptions,
+        IExportedFileOpener fileOpener,
         IWindowsAutoStartService autoStartService,
         IStorageLocationService storageLocationService,
         IApplicationLifecycleService lifecycleService)
@@ -179,6 +183,8 @@ public sealed partial class SettingsBackupViewModel
         _settingsRepository = settingsRepository;
         _databaseOptions = databaseOptions;
         _trayOptions = trayOptions;
+        _exportOptions = exportOptions;
+        _fileOpener = fileOpener;
         _autoStartService = autoStartService;
         _storageLocationService = storageLocationService;
         _lifecycleService = lifecycleService;
@@ -203,7 +209,7 @@ public sealed partial class SettingsBackupViewModel
         _protectBackupFilesReadOnly = databaseOptions.ProtectBackupFilesReadOnly;
         _maxRetentionCountText = databaseOptions.MaxBackupRetentionCount.ToString();
         _minimizeToTrayOnClose = trayOptions.MinimizeToTrayOnClose;
-        _minimizeToTrayOnMinimize = trayOptions.MinimizeToTrayOnMinimize;
+        _autoOpenExportedFile = exportOptions.AutoOpenExportedFile;
         _autoStartWithWindows = autoStartService.IsSupported && autoStartService.IsEnabled();
 
         WeakReferenceMessenger.Default.Register<TraySettingsChangedMessage>(this);
@@ -251,8 +257,9 @@ public sealed partial class SettingsBackupViewModel
         ProtectBackupFilesReadOnly = protectReadOnly;
 
         _trayOptions.LoadFromSettings(settings);
+        _exportOptions.LoadFromSettings(settings);
         MinimizeToTrayOnClose = _trayOptions.MinimizeToTrayOnClose;
-        MinimizeToTrayOnMinimize = _trayOptions.MinimizeToTrayOnMinimize;
+        AutoOpenExportedFile = _exportOptions.AutoOpenExportedFile;
         AutoStartWithWindows = _autoStartService.IsSupported && _autoStartService.IsEnabled();
 
         string? prevSelectedFile = SelectedBackup?.FileName;
@@ -324,7 +331,8 @@ public sealed partial class SettingsBackupViewModel
             await _settingsRepository.SetAsync(AppSettingKeys.MaxBackupRetention, retention.ToString());
             await _settingsRepository.SetAsync(AppSettingKeys.ToleranceAmountScaled4, FinanceMath.ToScaled4(tol).ToString());
             await _settingsRepository.SetAsync(AppSettingKeys.MinimizeToTrayOnClose, MinimizeToTrayOnClose ? "true" : "false");
-            await _settingsRepository.SetAsync(AppSettingKeys.MinimizeToTrayOnMinimize, MinimizeToTrayOnMinimize ? "true" : "false");
+            await _settingsRepository.SetAsync(AppSettingKeys.MinimizeToTrayOnMinimize, "false");
+            await _settingsRepository.SetAsync(AppSettingKeys.AutoOpenExportedFile, AutoOpenExportedFile ? "true" : "false");
             await _settingsRepository.SetAsync(AppSettingKeys.MirrorBackupDirectory, normalizedMirror);
             await _settingsRepository.SetAsync(AppSettingKeys.ProtectBackupFilesReadOnly, ProtectBackupFilesReadOnly ? "true" : "false");
 
@@ -336,7 +344,8 @@ public sealed partial class SettingsBackupViewModel
             _storageLocationService.EnsureSafetyNoticeFiles(DataRootDirectory, _databaseOptions.MirrorBackupDirectory);
 
             _trayOptions.MinimizeToTrayOnClose = MinimizeToTrayOnClose;
-            _trayOptions.MinimizeToTrayOnMinimize = MinimizeToTrayOnMinimize;
+            _trayOptions.MinimizeToTrayOnMinimize = false;
+            _exportOptions.AutoOpenExportedFile = AutoOpenExportedFile;
 
             string autoStartSummary = "不支持当前模式";
             if (_autoStartService.IsSupported || !AutoStartWithWindows)
@@ -361,7 +370,7 @@ public sealed partial class SettingsBackupViewModel
             await _auditLogRepository.AppendAsync(
                 "SETTINGS_UPDATE",
                 "app_settings",
-                $"更新系统参数：导入前自动备份={(AutoBackupBeforeImport ? "开启" : "关闭")}，热备份留存={retention}份，备份只读保护={(ProtectBackupFilesReadOnly ? "开启" : "关闭")}，外部镜像目录={(string.IsNullOrWhiteSpace(normalizedMirror) ? "未配置" : normalizedMirror)}，默认对账容差=±{FinanceMath.FormatAmount4(tol)}元，关闭驻留托盘={(MinimizeToTrayOnClose ? "开启" : "关闭")}，最小化隐藏托盘={(MinimizeToTrayOnMinimize ? "开启" : "关闭")}，开机自启动={autoStartSummary}");
+                $"更新系统参数：导入前自动备份={(AutoBackupBeforeImport ? "开启" : "关闭")}，热备份留存={retention}份，备份只读保护={(ProtectBackupFilesReadOnly ? "开启" : "关闭")}，外部镜像目录={(string.IsNullOrWhiteSpace(normalizedMirror) ? "未配置" : normalizedMirror)}，默认对账容差=±{FinanceMath.FormatAmount4(tol)}元，导出自动打开={(AutoOpenExportedFile ? "开启" : "关闭")}，关闭隐藏至托盘={(MinimizeToTrayOnClose ? "开启" : "关闭")}，开机自启动={autoStartSummary}");
 
             StatusMessage = "系统参数、镜像备份与安全保护策略已保存生效。";
             await RefreshAsync();
@@ -446,7 +455,8 @@ public sealed partial class SettingsBackupViewModel
         try
         {
             BackupInfo exported = await _overviewService.ExportBackupSnapshotAsync(dialog.FileName);
-            StatusMessage = $"已导出校验通过的独立账套快照：{exported.FilePath}";
+            ExportedFileActionResult action = await _fileOpener.HandleExportedFileAsync(exported.FilePath, allowAutoOpen: false);
+            StatusMessage = $"已导出校验通过的独立账套快照：{Path.GetFileName(exported.FilePath)}{action.StatusSuffix}";
             await RefreshAsync();
         }
         catch (Exception ex)
@@ -886,10 +896,10 @@ public sealed partial class MainWindowViewModel
         _systemVm = systemVm;
 
         NavigationItems.Add(new NavItem("dashboard", "概览看板", "账套统计与备份状态", _dashboardVm));
-        NavigationItems.Add(new NavItem("purchase", "采购开单", "导入防重与格式A导出", _purchaseVm));
+        NavigationItems.Add(new NavItem("purchase", "采购开单", "导入防重与标准开单导出", _purchaseVm));
         NavigationItems.Add(new NavItem("material", "物料与价格", "区间定价与供应商别名", _materialVm));
         NavigationItems.Add(new NavItem("accounting", "财务核算", "公斤封顶与4位价税反算", _accountingVm));
-        NavigationItems.Add(new NavItem("reconcile", "供应商对账", "格式A双视图差异核销", _reconcileVm));
+        NavigationItems.Add(new NavItem("reconcile", "供应商对账", "标准开单双视图核销", _reconcileVm));
         NavigationItems.Add(new NavItem("settings", "设置与备份", "参数配置、热备份与日志", _settingsVm));
         NavigationItems.Add(new NavItem("system", "系统管理", "数据维护与高危管理", _systemVm));
 

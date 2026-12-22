@@ -53,19 +53,33 @@ public sealed class TrayPersistenceSettingsIntegrationTests : IDisposable
 
         Assert.Equal("true", initialSettings[AppSettingKeys.MinimizeToTrayOnClose]);
         Assert.Equal("false", initialSettings[AppSettingKeys.MinimizeToTrayOnMinimize]);
+        Assert.Equal("true", initialSettings[AppSettingKeys.AutoOpenExportedFile]);
 
         var trayOptions = new TrayPersistenceOptions();
         trayOptions.LoadFromSettings(initialSettings);
         Assert.True(trayOptions.MinimizeToTrayOnClose);
         Assert.False(trayOptions.MinimizeToTrayOnMinimize);
 
+        var exportOptions = new ExportBehaviorOptions();
+        exportOptions.LoadFromSettings(initialSettings);
+        Assert.True(exportOptions.AutoOpenExportedFile);
+
         await settingsRepo.SetAsync(AppSettingKeys.MinimizeToTrayOnClose, "false");
         await settingsRepo.SetAsync(AppSettingKeys.MinimizeToTrayOnMinimize, "true");
+        await settingsRepo.SetAsync(AppSettingKeys.AutoOpenExportedFile, "false");
 
         IReadOnlyDictionary<string, string> updatedSettings = await settingsRepo.GetAllAsync();
         trayOptions.LoadFromSettings(updatedSettings);
         Assert.False(trayOptions.MinimizeToTrayOnClose);
-        Assert.True(trayOptions.MinimizeToTrayOnMinimize);
+        // 即使历史数据库曾保存过 true，最小化仍强制保留任务栏图标而不隐藏至托盘
+        Assert.False(trayOptions.MinimizeToTrayOnMinimize);
+
+        exportOptions.LoadFromSettings(updatedSettings);
+        Assert.False(exportOptions.AutoOpenExportedFile);
+
+        // 缺省键回退为开启自动打开
+        exportOptions.LoadFromSettings(new Dictionary<string, string>());
+        Assert.True(exportOptions.AutoOpenExportedFile);
     }
 
     [Fact]

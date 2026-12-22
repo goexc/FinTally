@@ -22,11 +22,15 @@ public interface IMaterialPriceTrendWindowManager
 public sealed class MaterialPriceTrendWindowManager : IMaterialPriceTrendWindowManager
 {
     private readonly MaterialPriceTrendService _trendService;
+    private readonly IExportedFileOpener _fileOpener;
     private readonly List<MaterialPriceTrendWindow> _openWindows = [];
 
-    public MaterialPriceTrendWindowManager(MaterialPriceTrendService trendService)
+    public MaterialPriceTrendWindowManager(
+        MaterialPriceTrendService trendService,
+        IExportedFileOpener fileOpener)
     {
         _trendService = trendService;
+        _fileOpener = fileOpener;
     }
 
     public void OpenOrFocusMaterial(long? materialId)
@@ -55,7 +59,7 @@ public sealed class MaterialPriceTrendWindowManager : IMaterialPriceTrendWindowM
         }
 
         var vm = new MaterialPriceTrendViewModel(_trendService);
-        var win = new MaterialPriceTrendWindow(vm);
+        var win = new MaterialPriceTrendWindow(vm, _fileOpener);
         PositionNewWindow(win);
 
         win.Closed += (_, _) => _openWindows.Remove(win);

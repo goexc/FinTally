@@ -49,6 +49,7 @@ public sealed partial class MaterialImportPreviewViewModel : ObservableObject
 {
     private readonly MaterialImportService _materialImportService;
     private readonly IImportIssuesExporter _issuesExporter;
+    private readonly IExportedFileOpener _fileOpener;
 
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(HeaderSummary))] [NotifyPropertyChangedFor(nameof(ShowDuplicateBanner))] [NotifyPropertyChangedFor(nameof(DuplicateBannerText))] [NotifyPropertyChangedFor(nameof(CanCommit))] [NotifyPropertyChangedFor(nameof(HasRangeConflicts))] private MaterialImportPreview _preview;
 
@@ -78,11 +79,13 @@ public sealed partial class MaterialImportPreviewViewModel : ObservableObject
         MaterialImportPreview preview,
         IReadOnlyList<SupplierWithAliases> existingSuppliers,
         MaterialImportService materialImportService,
-        IImportIssuesExporter issuesExporter)
+        IImportIssuesExporter issuesExporter,
+        IExportedFileOpener fileOpener)
     {
         _preview = preview;
         _materialImportService = materialImportService;
         _issuesExporter = issuesExporter;
+        _fileOpener = fileOpener;
 
         var options = new List<FilterOption<long?>> { new(null, "新建为独立供应商") };
         foreach (SupplierWithAliases sup in existingSuppliers)
@@ -127,7 +130,8 @@ public sealed partial class MaterialImportPreviewViewModel : ObservableObject
 
         if (dialog.ShowDialog() != true) return;
         await _issuesExporter.ExportMaterialIssuesAsync(dialog.FileName, Preview);
-        ActionNote = $"已导出预检问题清单：{Path.GetFileName(dialog.FileName)}";
+        ExportedFileActionResult action = await _fileOpener.HandleExportedFileAsync(dialog.FileName);
+        ActionNote = $"已导出预检问题清单：{Path.GetFileName(dialog.FileName)}{action.StatusSuffix}";
     }
 
     private void ApplyPreviewData(MaterialImportPreview data)
@@ -183,6 +187,7 @@ public sealed partial class MaterialManagementViewModel : ObservableObject, IRec
     private readonly PurchaseQueryExportService _exportService;
     private readonly IImportIssuesExporter _issuesExporter;
     private readonly IMaterialPriceTrendWindowManager _trendWindowManager;
+    private readonly IExportedFileOpener _fileOpener;
     private CancellationTokenSource? _queryCts;
     private int _suppressAutoQueryDepth;
     private bool _isQueryRunning;
@@ -226,13 +231,15 @@ public sealed partial class MaterialManagementViewModel : ObservableObject, IRec
         SupplierManagementService supplierService,
         PurchaseQueryExportService exportService,
         IImportIssuesExporter issuesExporter,
-        IMaterialPriceTrendWindowManager trendWindowManager)
+        IMaterialPriceTrendWindowManager trendWindowManager,
+        IExportedFileOpener fileOpener)
     {
         _materialImportService = materialImportService;
         _supplierService = supplierService;
         _exportService = exportService;
         _issuesExporter = issuesExporter;
         _trendWindowManager = trendWindowManager;
+        _fileOpener = fileOpener;
 
         PricingModeOptions.Add(new FilterOption<PricingMode>(PricingMode.WeightCappedKg, "公斤封顶计价"));
         PricingModeOptions.Add(new FilterOption<PricingMode>(PricingMode.FixedUnitPrice, "按件固定含税价"));
@@ -508,7 +515,7 @@ public sealed partial class MaterialManagementViewModel : ObservableObject, IRec
             MaterialImportPreview preview = await _materialImportService.PreviewImportAsync(dialog.FileName);
             IsBusy = false;
 
-            var previewVm = new MaterialImportPreviewViewModel(preview, existingSuppliers, _materialImportService, _issuesExporter);
+            var previewVm = new MaterialImportPreviewViewModel(preview, existingSuppliers, _materialImportService, _issuesExporter, _fileOpener);
             var previewWin = new MaterialImportPreviewWindow(previewVm)
             {
                 Owner = System.Windows.Application.Current.MainWindow
@@ -554,7 +561,8 @@ public sealed partial class MaterialManagementViewModel : ObservableObject, IRec
 
         if (dialog.ShowDialog() != true) return;
         await _exportService.ExportMaterialTemplateAsync(dialog.FileName);
-        StatusMessage = $"已生成标准物料表模板（含税率与计价方式列）：{dialog.FileName}";
+        ExportedFileActionResult action = await _fileOpener.HandleExportedFileAsync(dialog.FileName);
+        StatusMessage = $"已生成标准物料表模板（含税率与计价方式列）：{Path.GetFileName(dialog.FileName)}{action.StatusSuffix}";
     }
 
     [RelayCommand]

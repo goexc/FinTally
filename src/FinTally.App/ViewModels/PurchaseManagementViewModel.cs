@@ -5,6 +5,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using CommunityToolkit.Mvvm.Messaging;
 using FinTally.App.Helpers;
+using FinTally.App.Services;
 using FinTally.App.Views;
 using FinTally.Application.Abstractions;
 using FinTally.Application.Models;
@@ -73,6 +74,7 @@ public sealed partial class PurchaseConflictRowViewModel : ObservableObject
 public sealed partial class PurchaseImportPreviewViewModel : ObservableObject
 {
     private readonly IImportIssuesExporter _issuesExporter;
+    private readonly IExportedFileOpener _fileOpener;
     private readonly List<PurchaseConflictRowViewModel> _allRows = [];
 
     public PurchaseImportPreview Preview { get; }
@@ -104,10 +106,14 @@ public sealed partial class PurchaseImportPreviewViewModel : ObservableObject
     public string HeaderSummary =>
         $"文件：{Preview.FileName}  |  识别采购开单：{Preview.VoucherCount} 张  |  总明细：{Preview.Items.Count} 行";
 
-    public PurchaseImportPreviewViewModel(PurchaseImportPreview preview, IImportIssuesExporter issuesExporter)
+    public PurchaseImportPreviewViewModel(
+        PurchaseImportPreview preview,
+        IImportIssuesExporter issuesExporter,
+        IExportedFileOpener fileOpener)
     {
         Preview = preview;
         _issuesExporter = issuesExporter;
+        _fileOpener = fileOpener;
 
         foreach (string w in preview.Warnings)
         {
@@ -161,7 +167,8 @@ public sealed partial class PurchaseImportPreviewViewModel : ObservableObject
         if (dialog.ShowDialog() != true) return;
 
         await _issuesExporter.ExportPurchaseIssuesAsync(dialog.FileName, Preview);
-        ExportStatusText = $"已导出异常/冲突清单：{Path.GetFileName(dialog.FileName)}";
+        ExportedFileActionResult action = await _fileOpener.HandleExportedFileAsync(dialog.FileName);
+        ExportStatusText = $"已导出异常/冲突清单：{Path.GetFileName(dialog.FileName)}{action.StatusSuffix}";
     }
 
     public IReadOnlyDictionary<string, ConflictDecision> BuildConflictDecisions()
@@ -198,6 +205,7 @@ public sealed partial class PurchaseManagementViewModel : ObservableObject, IRec
     private readonly PurchaseQueryExportService _queryExportService;
     private readonly SupplierManagementService _supplierService;
     private readonly IImportIssuesExporter _issuesExporter;
+    private readonly IExportedFileOpener _fileOpener;
     private CancellationTokenSource? _opCts;
     private CancellationTokenSource? _queryCts;
     private int _suppressAutoQueryDepth;
@@ -235,7 +243,7 @@ public sealed partial class PurchaseManagementViewModel : ObservableObject, IRec
     [ObservableProperty] private string _totalNetDisplay = "0.0000";
     [ObservableProperty] private string _totalTaxDisplay = "0.0000";
     [ObservableProperty] private string _totalGrossDisplay = "0.0000";
-    [ObservableProperty] private string _statusMessage = "就绪：支持导入第三方采购开单 (.xlsx) 及按格式 A 纵向导出";
+    [ObservableProperty] private string _statusMessage = "就绪：支持导入第三方采购开单 (.xlsx) 及导出标准采购开单";
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(IsNotBusy))] [NotifyPropertyChangedFor(nameof(IsAutoQuerySuppressed))] private bool _isBusy;
 
     public bool IsNotBusy => !IsBusy;
@@ -249,13 +257,15 @@ public sealed partial class PurchaseManagementViewModel : ObservableObject, IRec
         MaterialImportService materialImportService,
         PurchaseQueryExportService queryExportService,
         SupplierManagementService supplierService,
-        IImportIssuesExporter issuesExporter)
+        IImportIssuesExporter issuesExporter,
+        IExportedFileOpener fileOpener)
     {
         _importService = importService;
         _materialImportService = materialImportService;
         _queryExportService = queryExportService;
         _supplierService = supplierService;
         _issuesExporter = issuesExporter;
+        _fileOpener = fileOpener;
 
         WeakReferenceMessenger.Default.Register(this);
     }
@@ -404,7 +414,7 @@ public sealed partial class PurchaseManagementViewModel : ObservableObject, IRec
             PurchaseImportPreview preview = await _importService.PreviewImportAsync(dialog.FileName, cts.Token);
             IsBusy = false;
 
-            var previewVm = new PurchaseImportPreviewViewModel(preview, _issuesExporter);
+            var previewVm = new PurchaseImportPreviewViewModel(preview, _issuesExporter, _fileOpener);
             var previewWin = new PurchaseImportPreviewWindow(previewVm)
             {
                 Owner = System.Windows.Application.Current.MainWindow
@@ -463,9 +473,9 @@ public sealed partial class PurchaseManagementViewModel : ObservableObject, IRec
     {
         var dialog = new SaveFileDialog
         {
-            Title = "按格式 A 导出采购开单 (.xlsx)",
+            Title = "导出标准采购开单 (.xlsx)",
             Filter = "Excel 工作簿 (*.xlsx)|*.xlsx",
-            FileName = $"采购开单_格式A_{DateTime.Now:yyyyMMdd_HHmmss}.xlsx"
+            FileName = $"标准采购开单_{DateTime.Now:yyyyMMdd_HHmmss}.xlsx"
         };
 
         if (dialog.ShowDialog() != true) return;
@@ -478,29 +488,16 @@ public sealed partial class PurchaseManagementViewModel : ObservableObject, IRec
         {
             PurchaseQueryFilter filter = BuildCurrentFilter(limit: int.MaxValue, offset: 0);
             (int voucherCount, int itemCount) = await _queryExportService.ExportFormatAAsync(dialog.FileName, filter, cts.Token);
-            StatusMessage = $"格式 A 导出成功：共 {voucherCount} 张单据、{itemCount} 行明细 → {Path.GetFileName(dialog.FileName)}";
-
-            MessageBoxResult openChoice = MessageBox.Show(
-                $"已成功按格式 A 导出 {voucherCount} 张单据（共 {itemCount} 行明细，同 Sheet 纵向拼接）。\n是否立即打开该文件查看？",
-                "导出成功",
-                MessageBoxButton.YesNo,
-                MessageBoxImage.Information);
-            if (openChoice == MessageBoxResult.Yes)
-            {
-                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
-                {
-                    FileName = dialog.FileName,
-                    UseShellExecute = true
-                });
-            }
+            ExportedFileActionResult action = await _fileOpener.HandleExportedFileAsync(dialog.FileName, allowAutoOpen: true, ct: cts.Token);
+            StatusMessage = $"标准采购开单导出成功：共 {voucherCount} 张单据、{itemCount} 行明细 → {Path.GetFileName(dialog.FileName)}{action.StatusSuffix}";
         }
         catch (OperationCanceledException)
         {
-            StatusMessage = "已取消格式 A 导出操作。";
+            StatusMessage = "已取消标准采购开单导出操作。";
         }
         catch (Exception ex)
         {
-            MessageBox.Show($"导出失败：{ex.Message}", "格式 A 导出异常", MessageBoxButton.OK, MessageBoxImage.Warning);
+            MessageBox.Show($"导出失败：{ex.Message}", "标准采购开单导出异常", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
         finally
         {
@@ -516,13 +513,14 @@ public sealed partial class PurchaseManagementViewModel : ObservableObject, IRec
         {
             Title = "导出标准采购开单示例模板 (.xlsx)",
             Filter = "Excel 工作簿 (*.xlsx)|*.xlsx",
-            FileName = "采购开单_导入示例模板.xlsx"
+            FileName = "标准采购开单_示例模板.xlsx"
         };
 
         if (dialog.ShowDialog() != true) return;
 
         await _queryExportService.ExportPurchaseSampleTemplateAsync(dialog.FileName);
-        StatusMessage = $"已生成采购开单示例模板：{dialog.FileName}";
+        ExportedFileActionResult action = await _fileOpener.HandleExportedFileAsync(dialog.FileName);
+        StatusMessage = $"已生成标准采购开单示例模板：{Path.GetFileName(dialog.FileName)}{action.StatusSuffix}";
     }
 
     [RelayCommand]

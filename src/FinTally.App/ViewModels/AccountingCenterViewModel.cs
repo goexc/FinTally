@@ -6,6 +6,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using CommunityToolkit.Mvvm.Messaging;
 using FinTally.App.Helpers;
+using FinTally.App.Services;
 using FinTally.App.Views;
 using FinTally.Application.Models;
 using FinTally.Application.Services;
@@ -25,6 +26,7 @@ public sealed partial class AccountingCenterViewModel : ObservableObject, IRecip
     private readonly AccountingService _accountingService;
     private readonly SupplierManagementService _supplierService;
     private readonly PurchaseImportService _purchaseImportService;
+    private readonly IExportedFileOpener _fileOpener;
     private CancellationTokenSource? _opCts;
     private CancellationTokenSource? _queryCts;
     private int _suppressAutoQueryDepth;
@@ -78,11 +80,13 @@ public sealed partial class AccountingCenterViewModel : ObservableObject, IRecip
     public AccountingCenterViewModel(
         AccountingService accountingService,
         SupplierManagementService supplierService,
-        PurchaseImportService purchaseImportService)
+        PurchaseImportService purchaseImportService,
+        IExportedFileOpener fileOpener)
     {
         _accountingService = accountingService;
         _supplierService = supplierService;
         _purchaseImportService = purchaseImportService;
+        _fileOpener = fileOpener;
 
         StatusOptions.Add(new FilterOption<CalcStatus?>(null, "全部状态"));
         StatusOptions.Add(new FilterOption<CalcStatus?>(CalcStatus.Calculated, "已核算"));
@@ -429,9 +433,9 @@ public sealed partial class AccountingCenterViewModel : ObservableObject, IRecip
     {
         var dialog = new SaveFileDialog
         {
-            Title = "导出财务核算单据（格式 A 纵向拼接）",
+            Title = "导出财务核算标准采购开单（纵向拼接）",
             Filter = "Excel 工作簿 (*.xlsx)|*.xlsx",
-            FileName = $"财务核算_格式A_{DateTime.Now:yyyyMMdd_HHmmss}.xlsx"
+            FileName = $"财务核算_标准采购开单_{DateTime.Now:yyyyMMdd_HHmmss}.xlsx"
         };
 
         if (dialog.ShowDialog() != true) return;
@@ -443,11 +447,12 @@ public sealed partial class AccountingCenterViewModel : ObservableObject, IRecip
         {
             PurchaseQueryFilter filter = BuildQueryFilter(int.MaxValue, 0);
             (int vouchers, int items) = await _accountingService.ExportCalculatedFormatAAsync(dialog.FileName, filter, cts.Token);
-            StatusMessage = $"格式 A 核算导出成功：{vouchers} 张单据（{items} 行） → {Path.GetFileName(dialog.FileName)}";
+            ExportedFileActionResult action = await _fileOpener.HandleExportedFileAsync(dialog.FileName, allowAutoOpen: true, ct: cts.Token);
+            StatusMessage = $"标准采购开单核算导出成功：{vouchers} 张单据（{items} 行） → {Path.GetFileName(dialog.FileName)}{action.StatusSuffix}";
         }
         catch (OperationCanceledException)
         {
-            StatusMessage = "已取消格式 A 导出。";
+            StatusMessage = "已取消标准采购开单导出。";
         }
         catch (Exception ex)
         {
@@ -479,7 +484,8 @@ public sealed partial class AccountingCenterViewModel : ObservableObject, IRecip
         {
             PurchaseQueryFilter filter = BuildQueryFilter(int.MaxValue, 0);
             int count = await _accountingService.ExportAccountingFlatSummaryAsync(dialog.FileName, filter, cts.Token);
-            StatusMessage = $"核算明细汇总表导出成功：{count} 行 → {Path.GetFileName(dialog.FileName)}";
+            ExportedFileActionResult action = await _fileOpener.HandleExportedFileAsync(dialog.FileName, allowAutoOpen: true, ct: cts.Token);
+            StatusMessage = $"核算明细汇总表导出成功：{count} 行 → {Path.GetFileName(dialog.FileName)}{action.StatusSuffix}";
         }
         catch (OperationCanceledException)
         {

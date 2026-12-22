@@ -157,13 +157,15 @@
                                VerticalAlignment="Center"
                                Margin="10,0,0,0" />
                     <WrapPanel VerticalAlignment="Center">
-                        <TextBlock Text="任务栏持久化运行：" FontSize="12" VerticalAlignment="Center" Foreground="#4B5563" FontWeight="SemiBold" Margin="0,0,8,0" />
-                        <CheckBox Content="关闭主窗口时最小化至任务栏托盘持续运行"
-                                  IsChecked="{Binding MinimizeToTrayOnClose}"
+                        <TextBlock Text="运行与导出体验：" FontSize="12" VerticalAlignment="Center" Foreground="#4B5563" FontWeight="SemiBold" Margin="0,0,8,0" />
+                        <CheckBox Content="导出报表/模板后自动打开文件"
+                                  IsChecked="{Binding AutoOpenExportedFile}"
+                                  ToolTip="导出 .xlsx 模板/报表或 .png 走势图后自动调用本机 Office / WPS / 默认程序打开，并始终在资源管理器中高亮定位该文件；关闭后仅在资源管理器定位文件"
                                   VerticalAlignment="Center"
                                   Margin="0,0,12,0" />
-                        <CheckBox Content="最小化窗口时隐藏至任务栏托盘"
-                                  IsChecked="{Binding MinimizeToTrayOnMinimize}"
+                        <CheckBox Content="关闭主窗口时隐藏至任务栏托盘持续运行"
+                                  IsChecked="{Binding MinimizeToTrayOnClose}"
+                                  ToolTip="仅点击关闭按钮 (×) 时隐藏至系统托盘；点击最小化按钮 (—) 始终保留任务栏图标"
                                   VerticalAlignment="Center"
                                   Margin="0,0,12,0" />
                         <CheckBox Content="开机自动启动并静默驻留任务栏托盘"

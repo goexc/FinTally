@@ -5,6 +5,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using CommunityToolkit.Mvvm.Messaging;
 using FinTally.App.Helpers;
+using FinTally.App.Services;
 using FinTally.Application.Abstractions;
 using FinTally.Application.Models;
 using FinTally.Application.Services;
@@ -71,6 +72,7 @@ public sealed partial class ReconciliationWorkbenchViewModel : ObservableObject,
     private readonly ReconciliationService _reconciliationService;
     private readonly SupplierManagementService _supplierService;
     private readonly ISettingsRepository _settingsRepository;
+    private readonly IExportedFileOpener _fileOpener;
 
     private ReconciliationRunOutcome? _currentOutcome;
     private List<ReconcileLineDisplayRow> _allLineRows = [];
@@ -107,7 +109,7 @@ public sealed partial class ReconciliationWorkbenchViewModel : ObservableObject,
     [ObservableProperty] private string _diffGrossDisplay = "0.0000";
     [ObservableProperty] private bool _hasOutcome;
     [ObservableProperty] private bool _canConfirmLock;
-    [ObservableProperty] private string _statusMessage = "请选择供应商回传的格式 A (.xlsx) 文件，系统将自动识别供应商与对账日期范围";
+    [ObservableProperty] private string _statusMessage = "请选择符合「标准采购开单」格式的供应商回传文件 (.xlsx)，系统将自动识别供应商与对账日期范围";
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(IsNotBusy))] private bool _isBusy;
 
     public bool IsNotBusy => !IsBusy;
@@ -115,11 +117,13 @@ public sealed partial class ReconciliationWorkbenchViewModel : ObservableObject,
     public ReconciliationWorkbenchViewModel(
         ReconciliationService reconciliationService,
         SupplierManagementService supplierService,
-        ISettingsRepository settingsRepository)
+        ISettingsRepository settingsRepository,
+        IExportedFileOpener fileOpener)
     {
         _reconciliationService = reconciliationService;
         _supplierService = supplierService;
         _settingsRepository = settingsRepository;
+        _fileOpener = fileOpener;
 
         WeakReferenceMessenger.Default.Register(this);
     }
@@ -210,7 +214,7 @@ public sealed partial class ReconciliationWorkbenchViewModel : ObservableObject,
     {
         var dialog = new OpenFileDialog
         {
-            Title = "选择供应商提供的格式 A 交货明细 (.xlsx)",
+            Title = "选择供应商回传的交货明细（标准采购开单格式 .xlsx）",
             Filter = "Excel 工作簿 (*.xlsx)|*.xlsx",
             Multiselect = false
         };
@@ -221,7 +225,7 @@ public sealed partial class ReconciliationWorkbenchViewModel : ObservableObject,
         try
         {
             SupplierFilePath = dialog.FileName;
-            StatusMessage = $"正在预检供应商格式 A 文件：{Path.GetFileName(dialog.FileName)} ...";
+            StatusMessage = $"正在预检供应商对账文件：{Path.GetFileName(dialog.FileName)} ...";
 
             SupplierFileInspection inspection = await _reconciliationService.InspectSupplierFileAsync(dialog.FileName);
             Warnings.Clear();
@@ -257,7 +261,7 @@ public sealed partial class ReconciliationWorkbenchViewModel : ObservableObject,
     {
         if (SelectedSupplier is null || !DateFrom.HasValue || !DateTo.HasValue || string.IsNullOrWhiteSpace(SupplierFilePath) || !File.Exists(SupplierFilePath))
         {
-            MessageBox.Show("请完整选择对账供应商、起止日期及有效的供应商格式 A 文件。", "提示", MessageBoxButton.OK, MessageBoxImage.Information);
+            MessageBox.Show("请完整选择对账供应商、起止日期及有效的供应商对账文件（标准采购开单格式）。", "提示", MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
 
@@ -315,7 +319,7 @@ public sealed partial class ReconciliationWorkbenchViewModel : ObservableObject,
         if (_currentOutcome is null || !CanConfirmLock) return;
 
         MessageBoxResult confirm = MessageBox.Show(
-            $"确认核销对账会话「{_currentOutcome.Session.SessionNo}」吗？\n\n• 匹配一致的 {_currentOutcome.Result.MatchedCount + _currentOutcome.Result.ToleranceMatchedCount} 条我方明细将被核销锁定；\n• 供应商格式 A 表头的发票号将自动回写到对应我方单据；\n• 系统将在锁定前自动创建本地热备份。",
+            $"确认核销对账会话「{_currentOutcome.Session.SessionNo}」吗？\n\n• 匹配一致的 {_currentOutcome.Result.MatchedCount + _currentOutcome.Result.ToleranceMatchedCount} 条我方明细将被核销锁定；\n• 供应商标准采购开单表头的发票号将自动回写到对应我方单据；\n• 系统将在锁定前自动创建本地热备份。",
             "确认核销锁定",
             MessageBoxButton.YesNo,
             MessageBoxImage.Question);
@@ -428,7 +432,8 @@ public sealed partial class ReconciliationWorkbenchViewModel : ObservableObject,
         try
         {
             await _reconciliationService.Export4SheetReportAsync(dialog.FileName, _currentOutcome);
-            StatusMessage = $"已导出多表彩色差异报告：{Path.GetFileName(dialog.FileName)}";
+            ExportedFileActionResult action = await _fileOpener.HandleExportedFileAsync(dialog.FileName);
+            StatusMessage = $"已导出多表彩色差异报告：{Path.GetFileName(dialog.FileName)}{action.StatusSuffix}";
         }
         catch (Exception ex)
         {

@@ -9,7 +9,6 @@ public partial class MainWindow : FluentWindow
 {
     private WindowState _lastNonMinimizedWindowState = WindowState.Normal;
     private Func<bool>? _shouldHideOnClose;
-    private Func<bool>? _shouldHideOnMinimize;
     private Action? _onHideToTrayRequested;
     private Action? _onExitAfterCloseRequested;
 
@@ -21,12 +20,10 @@ public partial class MainWindow : FluentWindow
 
     public void ConfigureTrayLifecycle(
         Func<bool> shouldHideOnClose,
-        Func<bool> shouldHideOnMinimize,
         Action onHideToTrayRequested,
         Action onExitAfterCloseRequested)
     {
         _shouldHideOnClose = shouldHideOnClose;
-        _shouldHideOnMinimize = shouldHideOnMinimize;
         _onHideToTrayRequested = onHideToTrayRequested;
         _onExitAfterCloseRequested = onExitAfterCloseRequested;
     }
@@ -64,16 +61,18 @@ public partial class MainWindow : FluentWindow
     {
         base.OnStateChanged(e);
 
-        if (WindowState != WindowState.Minimized)
+        if (WindowState == WindowState.Minimized)
         {
-            _lastNonMinimizedWindowState = WindowState;
+            // 最小化时始终保留任务栏图标，避免用户必须从任务栏托盘重新打开窗口
+            if (IsVisible && !ShowInTaskbar)
+            {
+                ShowInTaskbar = true;
+            }
+
             return;
         }
 
-        if (_shouldHideOnMinimize?.Invoke() == true)
-        {
-            _onHideToTrayRequested?.Invoke();
-        }
+        _lastNonMinimizedWindowState = WindowState;
     }
 
     protected override void OnClosing(CancelEventArgs e)

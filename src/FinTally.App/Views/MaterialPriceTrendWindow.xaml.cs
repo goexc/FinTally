@@ -2,6 +2,8 @@ using System.Windows;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
+using FinTally.App.Helpers;
+using FinTally.App.Services;
 using FinTally.App.ViewModels;
 using Microsoft.Win32;
 using Wpf.Ui.Controls;
@@ -14,14 +16,16 @@ public partial class MaterialPriceTrendWindow : FluentWindow
     private const int WmEnterSizeMove = 0x0231;
     private const int WmExitSizeMove = 0x0232;
 
+    private readonly IExportedFileOpener _fileOpener;
     private HwndSource? _hwndSource;
 
     public MaterialPriceTrendViewModel ViewModel { get; }
 
-    public MaterialPriceTrendWindow(MaterialPriceTrendViewModel viewModel)
+    public MaterialPriceTrendWindow(MaterialPriceTrendViewModel viewModel, IExportedFileOpener fileOpener)
     {
         InitializeComponent();
         ViewModel = viewModel;
+        _fileOpener = fileOpener;
         DataContext = viewModel;
 
         TrendChart.RuleClicked += OnChartRuleClicked;
@@ -127,7 +131,11 @@ public partial class MaterialPriceTrendWindow : FluentWindow
         try
         {
             TrendChart.ExportToPng(dialog.FileName);
-            ViewModel.StatusMessage = $"已导出高清价格走势图（192 DPI）：{System.IO.Path.GetFileName(dialog.FileName)}";
+            ViewModel.StatusMessage = $"已导出高清价格走势图（192 DPI）：{System.IO.Path.GetFileName(dialog.FileName)}，正在打开...";
+            TaskSafeRunner.FireAndForget(
+                HandleExportedPngAsync(dialog.FileName),
+                "打开导出价格走势图",
+                err => ViewModel.StatusMessage = err);
         }
         catch (Exception ex)
         {
@@ -137,6 +145,12 @@ public partial class MaterialPriceTrendWindow : FluentWindow
                 System.Windows.MessageBoxButton.OK,
                 System.Windows.MessageBoxImage.Warning);
         }
+    }
+
+    private async Task HandleExportedPngAsync(string filePath)
+    {
+        ExportedFileActionResult action = await _fileOpener.HandleExportedFileAsync(filePath);
+        ViewModel.StatusMessage = $"已导出高清价格走势图（192 DPI）：{System.IO.Path.GetFileName(filePath)}{action.StatusSuffix}";
     }
 
     private void OnWindowClosed(object? sender, EventArgs e)

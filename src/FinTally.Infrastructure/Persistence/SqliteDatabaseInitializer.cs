@@ -41,7 +41,8 @@ public sealed class SqliteDatabaseInitializer : IDatabaseInitializer
                     ('auto_backup_before_import', 'true', @Now),
                     ('max_backup_retention', '30', @Now),
                     ('tray_minimize_on_close', 'true', @Now),
-                    ('tray_minimize_on_minimize', 'false', @Now);
+                    ('tray_minimize_on_minimize', 'false', @Now),
+                    ('auto_open_exported_file', 'true', @Now);
                 """,
                 new { Now = now },
                 tx);

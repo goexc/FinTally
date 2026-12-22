@@ -37,6 +37,7 @@ public partial class App : System.Windows.Application
     private IWindowsAutoStartService? _autoStartService;
     private IMaterialPriceTrendWindowManager? _trendWindowManager;
     private TrayPersistenceOptions _trayOptions = new();
+    private ExportBehaviorOptions _exportOptions = new();
     private MainWindow? _mainWindow;
     private MainWindowViewModel? _mainWindowViewModel;
     private bool _hasShownTrayBalloonThisSession;
@@ -133,11 +134,14 @@ public partial class App : System.Windows.Application
             };
 
             _trayOptions = new TrayPersistenceOptions();
+            _exportOptions = new ExportBehaviorOptions();
 
             var services = new ServiceCollection();
             services.AddFinTallyApplication();
             services.AddFinTallyInfrastructure(dbOptions, storageLocation);
             services.AddSingleton(_trayOptions);
+            services.AddSingleton(_exportOptions);
+            services.AddSingleton<IExportedFileOpener, WindowsExportedFileOpener>();
             services.AddSingleton<IWindowsAutoStartService, WindowsAutoStartService>();
             services.AddSingleton<IMaterialPriceTrendWindowManager, MaterialPriceTrendWindowManager>();
             services.AddSingleton<IApplicationLifecycleService>(
@@ -181,16 +185,17 @@ public partial class App : System.Windows.Application
                 || !string.Equals(protectStr, "false", StringComparison.OrdinalIgnoreCase);
 
             _trayOptions.LoadFromSettings(allSettings);
+            _exportOptions.LoadFromSettings(allSettings);
 
             Log.Information(
-                "FinTally 数据库初始化完成：{DbPath}（模式={StorageMode}，系统盘={IsSystemDrive}，镜像目录={MirrorDir}，备份只读保护={ProtectReadOnly}，关闭驻留托盘={MinimizeOnClose}，最小化隐藏托盘={MinimizeOnMinimize}，静默启动={StartInTray}）",
+                "FinTally 数据库初始化完成：{DbPath}（模式={StorageMode}，系统盘={IsSystemDrive}，镜像目录={MirrorDir}，备份只读保护={ProtectReadOnly}，关闭驻留托盘={MinimizeOnClose}，导出自动打开={AutoOpenExport}，静默启动={StartInTray}）",
                 dbOptions.DatabasePath,
                 storageLocation.Mode,
                 storageLocation.IsOnSystemDrive,
                 string.IsNullOrWhiteSpace(dbOptions.MirrorBackupDirectory) ? "未配置" : dbOptions.MirrorBackupDirectory,
                 dbOptions.ProtectBackupFilesReadOnly,
                 _trayOptions.MinimizeToTrayOnClose,
-                _trayOptions.MinimizeToTrayOnMinimize,
+                _exportOptions.AutoOpenExportedFile,
                 startInTray);
 
             InitializeTrayIcon();
@@ -203,9 +208,6 @@ public partial class App : System.Windows.Application
             _mainWindow.ConfigureTrayLifecycle(
                 shouldHideOnClose: () => !_isExplicitExit
                     && _trayOptions.MinimizeToTrayOnClose
-                    && (_trayIconService?.IsRegistered ?? false),
-                shouldHideOnMinimize: () => !_isExplicitExit
-                    && _trayOptions.MinimizeToTrayOnMinimize
                     && (_trayIconService?.IsRegistered ?? false),
                 onHideToTrayRequested: () => HideMainWindowToTray(showFirstTimeBalloon: true),
                 onExitAfterCloseRequested: () =>
@@ -295,7 +297,7 @@ public partial class App : System.Windows.Application
             _hasShownTrayBalloonThisSession = true;
             _trayIconService?.ShowBalloon(
                 "FinTally 已在后台持续运行",
-                "程序已最小化至任务栏托盘。单击托盘图标可随时恢复主窗口，右键托盘图标可完全退出。");
+                "主窗口已隐藏至任务栏托盘。单击托盘图标可随时恢复主窗口，右键托盘图标可完全退出。");
         }
     }
 

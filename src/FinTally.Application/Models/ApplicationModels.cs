@@ -11,6 +11,7 @@ public static class AppSettingKeys
     public const string MinimizeToTrayOnMinimize = "tray_minimize_on_minimize";
     public const string MirrorBackupDirectory = "mirror_backup_directory";
     public const string ProtectBackupFilesReadOnly = "protect_backup_files_readonly";
+    public const string AutoOpenExportedFile = "auto_open_exported_file";
 }
 
 public sealed class DatabaseOptions
@@ -90,8 +91,8 @@ public sealed class TrayPersistenceOptions
         MinimizeToTrayOnClose = !settings.TryGetValue(AppSettingKeys.MinimizeToTrayOnClose, out string? onClose)
             || !string.Equals(onClose, "false", StringComparison.OrdinalIgnoreCase);
 
-        MinimizeToTrayOnMinimize = settings.TryGetValue(AppSettingKeys.MinimizeToTrayOnMinimize, out string? onMinimize)
-            && string.Equals(onMinimize, "true", StringComparison.OrdinalIgnoreCase);
+        // 最小化窗口始终保留任务栏图标，不隐藏至系统托盘（兼容忽略历史库中的旧 true 配置）
+        MinimizeToTrayOnMinimize = false;
     }
 
     public static bool ShouldStartInTray(IEnumerable<string>? args)
@@ -109,6 +110,17 @@ public sealed class TrayPersistenceOptions
         }
 
         return false;
+    }
+}
+
+public sealed class ExportBehaviorOptions
+{
+    public bool AutoOpenExportedFile { get; set; } = true;
+
+    public void LoadFromSettings(IReadOnlyDictionary<string, string> settings)
+    {
+        AutoOpenExportedFile = !settings.TryGetValue(AppSettingKeys.AutoOpenExportedFile, out string? raw)
+            || !string.Equals(raw, "false", StringComparison.OrdinalIgnoreCase);
     }
 }
 
