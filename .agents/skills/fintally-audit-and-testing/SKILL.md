@@ -15,7 +15,7 @@ description: >-
 
 | 测试项目 | 测试文件 | 覆盖范围 |
 | :--- | :--- | :--- |
-| `FinTally.Domain.Tests` | `PricingCalculatorTests.cs` | 公斤封顶/偏轻/等重/按件固定、中间不舍入、4 位 `AwayFromZero` 价税守恒 |
+| `FinTally.Domain.Tests` | `PricingCalculatorTests.cs` | 公斤封顶/偏轻/等重/按件固定、2 位四舍五入 (`AwayFromZero`) 与价税守恒 |
 | `FinTally.Domain.Tests` | `MatchingDedupReconcileTests.cs` | 引用单号月份提取、区间重叠扫描线、4 桶去重、对账精确键与降级匹配、税率容差独立校验 |
 | `FinTally.Integration.Tests` | `SqliteDatabaseIntegrationTests.cs` | 迁移幂等、供应商别名、批次撤销、热备份恢复、**10 万行 SQLite 吞吐与汇总基准** |
 | `FinTally.Integration.Tests` | `Phase2ExcelAndWorkflowIntegrationTests.cs` | 附件 1/2/3 解析导出、三层防重、格式 A 回读闭环 |
@@ -28,7 +28,7 @@ description: >-
 1. **独立临时账套目录**：在构造函数中以 `Path.Combine(Path.GetTempPath(), "FinTally*_" + Guid.NewGuid().ToString("N"))` 创建隔离目录，`DatabaseOptions` 指向该目录下的独立 `.db` 与 `backups/`，绝不污染 `%LocalAppData%\FinTally\`。
 2. **Windows SQLite 文件锁清理**：所有集成测试类必须实现 `IDisposable`，在 `Dispose()` 中**先调用 `SqliteConnection.ClearAllPools()`**，再 `try { Directory.Delete(_tempDir, recursive: true); } catch { }`。
 3. **测试用 Excel 动态生成**：使用 `ClosedXML` 在 `_tempDir` 内即时生成 `.xlsx` 测试夹具（如需验证 MiniExcel 大文件通道，直接调用 `MaterialMasterParser.ParseStreamingMiniExcel` — 已对 `FinTally.Integration.Tests` 开放 `InternalsVisibleTo`）。
-4. **断言财务守恒律**：每条涉及核算的测试必须同时断言 `Assert.Equal(result.GrossAmount, result.NetAmount + result.TaxAmount)` 及精确 4 位小数。
+4. **断言财务守恒律**：每条涉及核算的测试必须同时断言 `Assert.Equal(result.GrossAmount, result.NetAmount + result.TaxAmount)` 及精确 2 位小数。
 
 ## 2. 自动化静态不变量审计
 
@@ -52,7 +52,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .agents/skills/fintally-audi
 - **锁定保护闭环**：新写操作（修改、覆盖、重算、撤销、删除）是否均拦截 `is_locked = 1`？
 - **双通道一致性**：改动 `MaterialMasterParser` 或 `AccountingFlatExcelExporter` 时，ClosedXML 与 MiniExcel 两条路径是否完全同步？
 - **数据库恢复缓存一致**：新增单例 ViewModel 是否订阅 `DatabaseRestoredMessage`？
-- **增量迁移安全**：是否动了历史迁移（v1–v4）？新增可覆盖列是否同步更新 `purchase_item_revisions` 与 `RevertBatchItemsAsync`？
+- **增量迁移安全**：是否动了历史迁移（v1–v5）？新增可覆盖列是否同步更新 `purchase_item_revisions` 与 `RevertBatchItemsAsync`？
 
 ## 4. 全量回归与定向测试命令
 

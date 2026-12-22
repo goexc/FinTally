@@ -36,7 +36,7 @@ description: >-
 - **分页与虚拟化**：明细表统一后端分页（`PageSize = 500`），`DataGrid` 保持只读虚拟化，禁止一次性将数万行直接装入 `ObservableCollection` 阻塞 UI 线程。
 - **数值输入与展示**：
   - 用户输入的金额/重量/容差解析必须使用 `decimal.TryParse(..., NumberStyles.Number, CultureInfo.InvariantCulture, out ...)`；
-  - 金额汇总与展示统一 `FinanceMath.FormatAmount4`（4 位小数），单重/单价原始展示用 `FinanceMath.FormatExact`。
+  - 金额汇总与展示统一 `FinanceMath.FormatAmount2`（固定 2 位小数 `F2`），单重/单价/数量等业务度量展示用 `FinanceMath.FormatMetric`（最多 2 位小数 `0.##`），税率百分比展示用 `FinanceMath.FormatExact`。
 - **破坏性操作与锁定态前置防护**：
   - 删除、撤销批次、确认核销、反核销、恢复备份前必须弹出中文 `MessageBox` 二次确认；
   - 对 `IsLocked == true` 记录的修改/补重/裁决在 ViewModel 层前置提示「已核销锁定」并直接拦截，同时后端 Service/Repository 保留硬校验；

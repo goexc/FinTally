@@ -21,10 +21,10 @@ description: >-
 
 1. **零二进制浮点算术**：
    - 金额、重量、单价、数量、税率全链路仅允许使用 `decimal`；禁止 `double`/`float` 参与计算或隐式转换。
-   - 金额舍入统一调用 `FinanceMath.RoundAmount`（4 位小数，`MidpointRounding.AwayFromZero`）；度量指标调用 `FinanceMath.RoundMetric`（6 位小数，`AwayFromZero`）。
-2. **公斤封顶与中间不舍入**：
-   - `PricingMode.WeightCappedKg`：`BillableUnitWeight = min(DeliveryWeight, DrawingWeight)`；`UnitWeightDeviation` 仅保留负值与 `0`（送货重 `>=` 图重时恒为 `0`，**绝不记录总偏差**）。
-   - `ComputedUnitPrice = BillableUnitWeight * UnitPrice` **中间不舍入**，直接以 128 位 `decimal` 参与 `Quantity` 乘法，并通过 `FinanceMath.FormatExact` 固化快照至 `ComputedUnitPriceExact`。
+   - 金额舍入统一调用 `FinanceMath.RoundAmount`（2 位小数，`MidpointRounding.AwayFromZero`）；业务度量指标（数量、重量、单价、含税单价）调用 `FinanceMath.RoundMetric`（2 位小数，`AwayFromZero`）；税率比例专用 `FinanceMath.RoundTaxRate`（6 位小数，`AwayFromZero`，保护 `1.5%` = `0.015` 等小数税率）。
+2. **公斤封顶与 2 位精度核算**：
+   - `PricingMode.WeightCappedKg`：先对输入重量/单价/数量按 `RoundMetric` 归整至 2 位，`BillableUnitWeight = min(DeliveryWeight, DrawingWeight)`；`UnitWeightDeviation` 仅保留负值与 `0`（送货重 `>=` 图重时恒为 `0`，**绝不记录总偏差**）。
+   - `ComputedUnitPrice = RoundMetric(BillableUnitWeight * UnitPrice)` 按 2 位四舍五入后参与 `Quantity` 乘法，并通过 `FinanceMath.FormatMetric` 固化快照至 `ComputedUnitPriceExact`。
    - `PricingMode.FixedUnitPrice`：`BillableUnitWeight = 0m`，`UnitWeightDeviation = null`。
 3. **价税反算严格守恒**：
    - 顺序固定：`GrossAmount = RoundAmount(ComputedUnitPrice * Quantity)` → `NetAmount = taxRate == 0 ? GrossAmount : RoundAmount(GrossAmount / (1 + taxRate))` → `TaxAmount = GrossAmount - NetAmount`。
@@ -46,7 +46,7 @@ description: >-
    - 文本/键归一化复用 `TextNormalizer`（全半角、空格压缩、规格为空回退 `NAME:{货品名称}`）。
    - 新增或修改枚举时，务必同步检查 `SqliteEnumMapper` 与数据库 `CHECK` 约束（需激活 `fintally-sqlite-persistence` skill）。
 3. **补充边界单元测试**：
-   - 在 `tests/FinTally.Domain.Tests/`（`PricingCalculatorTests.cs`、`MatchingDedupReconcileTests.cs`）覆盖：超重封顶、偏轻负偏差、等重零偏差、按件固定模式、跨月/部分月覆盖、月中调价冲突、四舍五入中点（`.00005`）、税率错配容差场景。
+   - 在 `tests/FinTally.Domain.Tests/`（`PricingCalculatorTests.cs`、`MatchingDedupReconcileTests.cs`）覆盖：超重封顶、偏轻负偏差、等重零偏差、按件固定模式、跨月/部分月覆盖、月中调价冲突、四舍五入中点（`.005`）、税率错配容差场景。
 4. **端到端验证**：
    - 运行领域单测：`dotnet test tests/FinTally.Domain.Tests/FinTally.Domain.Tests.csproj --configuration Release`
    - 若改动涉及 `Application` 服务，运行全量测试：`dotnet test FinTally.sln --configuration Release`

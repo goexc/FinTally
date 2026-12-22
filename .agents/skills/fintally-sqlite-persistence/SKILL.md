@@ -13,16 +13,16 @@ description: >-
 
 ## 1. 定点存储与枚举映射铁律
 
-- **绝不存 `REAL`/浮点列**：金额使用 `INTEGER` 列并后缀 `_scaled4`（通过 `FinanceMath.ToScaled4` / `FromScaled4` 转换）；重量、单价、数量、税率后缀 `_scaled6`（`ToScaled6` / `FromScaled6`）。这样 SQL `SUM()` 天然零浮点漂移。
+- **绝不存 `REAL`/浮点列**：金额使用 `INTEGER` 列并后缀 `_scaled4`（通过 `FinanceMath.ToScaled4` / `FromScaled4` 转换，写入时按 2 位小数舍入，列名保持向下兼容）；业务度量（重量、单价、数量）后缀 `_scaled6`（`ToScaled6` / `FromScaled6`，写入时按 2 位小数舍入）；**税率比例列**（`tax_rate_scaled6` / `applied_tax_rate_scaled6`）**必须专用** `FinanceMath.ToScaled6TaxRate`（保留 6 位小数比例，防止 `1.5%` = `0.015` 被误舍入为 `0.02`）。这样 SQL `SUM()` 天然零浮点漂移。
 - **日期与时间统一 ISO 文本**：`DateOnly` 通过 `SqliteEnumMapper.ToDbDate` / `FromDbDate` 存取（`yyyy-MM-dd`）；时间戳使用 `SqliteEnumMapper.NowIso()`（`yyyy-MM-dd HH:mm:ss`）。
 - **枚举双向严格映射**：数据库全部存储全大写下划线文本（如 `WEIGHT_CAPPED_KG`、`MATCHED_TOLERANCE`），并配合 SQL `CHECK` 约束；新增或变更枚举值时，**必须同步修改** `DomainEnums.cs`、`SqliteEnumMapper.cs` 与新迁移中的表约束。
 
 ## 2. 幂等 Schema 迁移规范（`SqliteDatabaseInitializer`）
 
-- 当前基线：`CurrentSchemaVersion = 4`（基于 `PRAGMA user_version`）。
-- **严禁修改历史迁移 SQL（v1–v4）**：任何结构变更必须：
-  1. 递增 `CurrentSchemaVersion`（如 `4 -> 5`）；
-  2. 新增 `MigrationV5Sql` 与 `if (currentVersion < 5)` 块，在单事务内执行 DDL 并更新 `PRAGMA user_version = 5;`；
+- 当前基线：`CurrentSchemaVersion = 5`（基于 `PRAGMA user_version`；v5 将旧库全部存量数据中超过 2 位小数的金额与度量字段一律按四舍五入 `AwayFromZero` 归整至 2 位，涵盖采购明细、冲突快照、物料价格规则、核算快照、历史对账明细/会话汇总及系统容差，含已核销锁定记录；税率保持 6 位比例精度）。
+- **严禁修改历史迁移 SQL（v1–v5）**：任何结构变更必须：
+  1. 递增 `CurrentSchemaVersion`（如 `5 -> 6`）；
+  2. 新增 `MigrationV6Sql` 与 `if (currentVersion < 6)` 块，在单事务内执行 DDL 并更新 `PRAGMA user_version = 6;`；
   3. 确保全新空库从 `0 -> N` 顺序执行与旧版本库从 `N-1 -> N` 升级结果完全一致；
   4. 重复调用 `InitializeAsync()` 必须完全幂等。
 - **`PRAGMA journal_mode = WAL;` 只在 `InitializeAsync` 及恢复主库后写入一次**，不要在 `SqliteConnectionFactory.OpenConnectionAsync` 里重复执行（防止每次借出连接触发写探测锁）。连接级轻量 PRAGMA 固定保持：`foreign_keys = ON`、`busy_timeout = 5000`、`synchronous = FULL`、`cache_size = -65536`、`temp_store = MEMORY`、`mmap_size = 268435456`。
@@ -44,7 +44,7 @@ description: >-
 ## 4. 在线热备份与安全恢复（`SqliteBackupService`）
 
 - 重要破坏性写操作（导入提交、批次撤销、确认核销、供应商合并）前遵循 `auto_backup_before_import` 配置触发 `VACUUM INTO @targetPath;` 并紧跟 `PRAGMA integrity_check;` 校验。
-- 恢复流程必须保持 5 步安全链：只读校验源备份 → 拷贝到独立 `.tmp` 暂存文件防 `PruneOldBackups` 误删 → 为当前在线库创建 `PreRestoreSafety` 保护快照（并将源路径加入 `protectedFilePath` 豁免）→ `SqliteConnection.ClearAllPools()` + 重试清理 `-wal`/`-shm` + 原子移动替换主库 → 二次完整性校验并重设 `WAL`。
+- 恢复流程必须保持 6 步安全链：只读校验源备份 → 拷贝到独立 `.tmp` 暂存文件防 `PruneOldBackups` 误删 → 为当前在线库创建 `PreRestoreSafety` 保护快照（并将源路径加入 `protectedFilePath` 豁免）→ `SqliteConnection.ClearAllPools()` + 重试清理 `-wal`/`-shm` + 原子移动替换主库 → 二次完整性校验并重设 `WAL` → 自动触发 `SqliteDatabaseInitializer.InitializeAsync` 补跑增量 Schema 迁移（确保旧版备份恢复后同样完成 2 位小数四舍五入归整）。
 
 ## 5. 验证步骤
 

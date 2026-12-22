@@ -1,6 +1,6 @@
 # FinTally SQLite Schema 与仓储实现参考
 
-## 1. 核心数据表清单（Schema v4）
+## 1. 核心数据表清单（Schema v5）
 
 | 表名 | 核心职责 | 关键唯一约束 / 索引 |
 | :--- | :--- | :--- |
@@ -22,13 +22,13 @@
 ## 2. 新增 Migration 模板（`SqliteDatabaseInitializer.cs`）
 
 ```csharp
-public const int CurrentSchemaVersion = 5; // 原值 + 1
+public const int CurrentSchemaVersion = 6; // 原值 + 1
 
 // 在 InitializeAsync 事务末尾追加：
-if (currentVersion < 5)
+if (currentVersion < 6)
 {
-    await conn.ExecuteAsync(MigrationV5Sql, transaction: tx);
-    await conn.ExecuteAsync("PRAGMA user_version = 5;", transaction: tx);
+    await conn.ExecuteAsync(MigrationV6Sql, transaction: tx);
+    await conn.ExecuteAsync("PRAGMA user_version = 6;", transaction: tx);
 }
 ```
 

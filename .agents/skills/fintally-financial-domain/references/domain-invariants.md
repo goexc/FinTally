@@ -4,9 +4,10 @@
 
 | 维度 | 内存类型 | 舍入策略 | 数据库定点列后缀 | 换算倍率 | 溢出检查 |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| 金额（非税/税额/价税合计/容差） | `decimal` | `RoundAmount` (4 位，`AwayFromZero`) | `_scaled4` | `× 10^4` (`10_000L`) | `checked` |
-| 重量/单价/数量/税率 | `decimal` | `RoundMetric` (6 位，`AwayFromZero`) | `_scaled6` | `× 10^6` (`1_000_000L`) | `checked` |
-| 未舍入单件含税价 | `decimal` | 中间不舍入，输出 `FormatExact` | `computed_unit_price_exact` (TEXT) | 原值字符串 | - |
+| 金额（非税/税额/价税合计/容差） | `decimal` | `RoundAmount` (2 位，`AwayFromZero`) | `_scaled4`（向下兼容） | `× 10^4` (`10_000L`) | `checked` |
+| 业务度量（重量/单价/数量） | `decimal` | `RoundMetric` (2 位，`AwayFromZero`) | `_scaled6`（向下兼容） | `× 10^6` (`1_000_000L`) | `checked` |
+| 税率比例（如 `13%` → `0.13`，`1.5%` → `0.015`） | `decimal` | `RoundTaxRate` (6 位，`AwayFromZero`) | `*_tax_rate_scaled6` | `× 10^6`（专用 `ToScaled6TaxRate`） | `checked` |
+| 实算单件含税价 | `decimal` | `RoundMetric` (2 位)，输出 `FormatMetric` | `computed_unit_price_exact` (TEXT) | 2 位文本快照 | - |
 
 - `FinanceMath.TryParseTaxRate` 支持 `"13%"`、`"13％"`、`"0.13"`、`"13"`，统一输出小数形式（如 `0.13m`）。
 - `FinanceMath.NormalizeExcelDouble` 使用 `"G15"` 消除 OpenXML IEEE-754 尾数伪影（如 `12.300000000000001 -> 12.3m`）。
@@ -18,7 +19,7 @@
 - `IsOverweightCapped = DeliveryWeight > DrawingWeight`
 - `BillableUnitWeight = min(DeliveryWeight, DrawingWeight)`
 - `UnitWeightDeviation = DeliveryWeight < DrawingWeight ? RoundMetric(DeliveryWeight - DrawingWeight) : 0m`
-- `ComputedUnitPrice = BillableUnitWeight * UnitPrice`（中间不舍入）
+- `ComputedUnitPrice = RoundMetric(BillableUnitWeight * UnitPrice)`（2 位四舍五入）
 
 ### 按件固定含税单价（`PricingMode.FixedUnitPrice`）
 - `ComputedUnitPrice = UnitPrice`
@@ -50,5 +51,5 @@ TaxAmount   = GrossAmount - NetAmount
 - **`ReconcileMatchStatus`**：
   - 通过：`Matched`、`MatchedTolerance`
   - 差异：`QtyDiff`、`WeightDiff`、`DeviationDiff`、`PriceOrAmountDiff`、`SupplierOnly`、`InternalOnly`、`DuplicateInFile`
-  - 含税单价差异阈值：`Math.Abs(RoundMetric(sup - int)) > 0.0001m`（6 位口径容忍 0.0001 显示舍入）。
+  - 含税单价差异对比：双方均经 `RoundMetric` 归一化至 2 位小数后直接比对（`RoundMetric(sup) != RoundMetric(int)`）。
 - **日期区间冲突检测（`DateRangeOverlapChecker`）**：按 `GroupKey` 过滤 `IsVoided` 后 $O(N\log N)$ 扫描线，检测 `EffectiveFrom > EffectiveTo`、区间重叠（维护最远右端点防漏检短区间）以及断档预警 `DateRangeGapWarning`。

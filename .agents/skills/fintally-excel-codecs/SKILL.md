@@ -42,7 +42,7 @@ FinTally 同时引入 `ClosedXML` 与 `MiniExcel`，按数据规模分级切换�
    - 混合日期格式兼容 Excel `DateTime`、OADate 序列号及常见文本日期（`M/d/yyyy`、`yyyy/MM/dd`、`yyyy-MM-dd` 等）。
    - 规格含「作废」标记 `IsVoided = true`；含 `/中文说明` 产生 `AdvisoryWarning` 供导入预检决定是否剥离；缺少「税率」列必须阻断提示；规格为空自动通过 `TextNormalizer.ResolveMaterialLookupKey` 回退 `NAME:{品名}`。
 3. **标准采购开单（原格式 A）双向对称（`FormatABlockCodec`）**：
-   - 导出与回读必须严格对称：15 列固定表头（按「含税单价 / 金额 / 税率 / 税额 / 价税合计」排列，缺少必填「税率」列必须阻断提示）、单据头「价税合计」与明细金额统一 4 位小数（`#,##0.0000`）、多单号在同 Sheet 纵向拼接（空 2 行分隔）。
+   - 导出与回读必须严格对称：15 列固定表头（按「含税单价 / 金额 / 税率 / 税额 / 价税合计」排列，缺少必填「税率」列必须阻断提示）、单据头「价税合计」与明细金额统一 2 位小数（`#,##0.00`）、数量/重量/单价统一 2 位小数（`0.##`）、多单号在同 Sheet 纵向拼接（空 2 行分隔）。
    - 改动 `FormatABlockCodec.ExportAsync` 时，务必验证 `FormatABlockCodec.ParseAsync` 能无损回读，确保供应商对账闭环不被破坏。
 
 ## 4. 验证步骤
