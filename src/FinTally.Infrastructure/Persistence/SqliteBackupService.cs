@@ -360,10 +360,15 @@ public sealed partial class SqliteBackupService : IBackupService
 
             // 5. 校验恢复后的主库完整性并确保 WAL 模式生效
             await VerifyIntegrityAsync(dbPath, ct);
-            await using SqliteConnection verifyConn = await _connectionFactory.OpenConnectionAsync(ct);
-            await using SqliteCommand walCmd = verifyConn.CreateCommand();
-            walCmd.CommandText = "PRAGMA journal_mode = WAL;";
-            await walCmd.ExecuteNonQueryAsync(ct);
+            await using (SqliteConnection verifyConn = await _connectionFactory.OpenConnectionAsync(ct))
+            {
+                await using SqliteCommand walCmd = verifyConn.CreateCommand();
+                walCmd.CommandText = "PRAGMA journal_mode = WAL;";
+                await walCmd.ExecuteNonQueryAsync(ct);
+            }
+
+            // 6. 自动补跑增量 Schema 迁移（确保恢复旧版历史备份后，超过 2 位小数的既有数据同样一律四舍五入归整）
+            await new SqliteDatabaseInitializer(_connectionFactory).InitializeAsync(ct);
         }
         finally
         {

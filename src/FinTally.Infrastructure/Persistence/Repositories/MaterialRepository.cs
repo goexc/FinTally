@@ -150,7 +150,7 @@ public sealed class MaterialRepository : IMaterialRepository
             pPrice.Value = rule.UnitPrice.HasValue
                 ? FinanceMath.ToScaled6(rule.UnitPrice.Value)
                 : DBNull.Value;
-            pTax.Value = FinanceMath.ToScaled6(rule.TaxRate);
+            pTax.Value = FinanceMath.ToScaled6TaxRate(rule.TaxRate);
             pFrom.Value = SqliteEnumMapper.ToDbDate(rule.EffectiveFrom);
             pTo.Value = SqliteEnumMapper.ToDbDate(rule.EffectiveTo);
             pPRemark.Value = (object?)rule.PriceRemark ?? DBNull.Value;
@@ -207,7 +207,7 @@ public sealed class MaterialRepository : IMaterialRepository
                         {
                             RuleId = ruleId,
                             Price = FinanceMath.ToScaled6(unitPrice),
-                            Tax = FinanceMath.ToScaled6(taxRate),
+                            Tax = FinanceMath.ToScaled6TaxRate(taxRate),
                             DrawW = FinanceMath.ToScaled6(drawingWeight),
                             Remark = remark
                         },
@@ -268,7 +268,7 @@ public sealed class MaterialRepository : IMaterialRepository
                     Mode = SqliteEnumMapper.ToDb(request.PricingMode),
                     DrawW = FinanceMath.ToScaled6(request.DrawingWeight),
                     Price = FinanceMath.ToScaled6Nullable(request.UnitPrice),
-                    Tax = FinanceMath.ToScaled6(request.TaxRate),
+                    Tax = FinanceMath.ToScaled6TaxRate(request.TaxRate),
                     EffFrom = SqliteEnumMapper.ToDbDate(request.EffectiveFrom),
                     EffTo = SqliteEnumMapper.ToDbDate(request.EffectiveTo),
                     Remark = request.PriceRemark

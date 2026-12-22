@@ -513,7 +513,7 @@ public sealed class PurchaseRepository : IPurchaseRepository
                 cCapped.Value = calc.IsOverweightCapped ? 1 : 0;
                 cPrice.Value = FinanceMath.ToScaled6(calc.AppliedUnitPrice);
                 cExactPrice.Value = calc.ComputedUnitPriceExact;
-                cTaxRate.Value = FinanceMath.ToScaled6(calc.AppliedTaxRate);
+                cTaxRate.Value = FinanceMath.ToScaled6TaxRate(calc.AppliedTaxRate);
                 cNet.Value = FinanceMath.ToScaled4(calc.NetAmount);
                 cTax.Value = FinanceMath.ToScaled4(calc.TaxAmount);
                 cGross.Value = FinanceMath.ToScaled4(calc.GrossAmount);
@@ -1531,10 +1531,12 @@ public sealed class PurchaseRepository : IPurchaseRepository
                 CultureInfo.InvariantCulture,
                 out decimal parsed)
                 ? parsed
-                : (mode == PricingMode.WeightCappedKg ? billableWeight * appliedUnitPrice : appliedUnitPrice);
+                : (mode == PricingMode.WeightCappedKg
+                    ? FinanceMath.RoundMetric(billableWeight * appliedUnitPrice)
+                    : FinanceMath.RoundMetric(appliedUnitPrice));
 
             string exactText = string.IsNullOrWhiteSpace(ComputedUnitPriceExact)
-                ? FinanceMath.FormatExact(computedUnitPrice)
+                ? FinanceMath.FormatMetric(computedUnitPrice)
                 : ComputedUnitPriceExact;
 
             return new MaterialSettlementHistoryItem(
