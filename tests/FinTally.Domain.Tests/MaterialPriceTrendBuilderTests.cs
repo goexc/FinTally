@@ -59,8 +59,8 @@ public sealed class MaterialPriceTrendBuilderTests
     [Fact]
     public void ThreeMetrics_UnitGross_UnitNet_RawKgGross_ComputeExactDecimalPrices_AndScatterRules()
     {
-        // 供应商A：公斤封顶，图重 1.5kg，含税公斤价 14.0 元，税率 13% -> 单件含税 21.00，单件未税 Round6(21/1.13)=18.584071
-        // 供应商B：按件固定，含税单价 20.5 元，税率 3% -> 单件含税 20.50（含税更便宜），单件未税 Round6(20.5/1.03)=19.902913（未税更贵！）
+        // 供应商A：公斤封顶，图重 1.5kg，含税公斤价 14.0 元，税率 13% -> 单件含税 21.00，单件未税 Round2(21/1.13)=18.58
+        // 供应商B：按件固定，含税单价 20.5 元，税率 3% -> 单件含税 20.50（含税更便宜），单件未税 Round2(20.5/1.03)=19.90（未税更贵！）
         var rules = new List<MaterialPriceTrendRuleInput>
         {
             new(1, 1, "A厂(13%)", PricingMode.WeightCappedKg, 1.5m, 14.0m, 0.13m,
@@ -74,15 +74,15 @@ public sealed class MaterialPriceTrendBuilderTests
             // A厂送货偏轻（1.4kg < 1.5kg）：实算单件含税 1.4*14 = 19.60
             new(101, 1, "A厂(13%)", "CG-001", new DateOnly(2026, 3, 10), "2026-03", "2026-03",
                 1, PriceMatchSource.RefDocMonth, PricingMode.WeightCappedKg,
-                10m, 1.4m, 1.5m, 1.4m, -0.1m, false, 14.0m, 19.6m, 0.13m, 196.0000m, false),
+                10m, 1.4m, 1.5m, 1.4m, -0.1m, false, 14.0m, 19.6m, 0.13m, 196.00m, false),
             // A厂送货超重（1.65kg > 1.5kg）：封顶单件含税 1.5*14 = 21.00
             new(102, 1, "A厂(13%)", "CG-002", new DateOnly(2026, 4, 10), "2026-04", "2026-04",
                 1, PriceMatchSource.RefDocMonth, PricingMode.WeightCappedKg,
-                10m, 1.65m, 1.5m, 1.5m, 0m, true, 14.0m, 21.0m, 0.13m, 210.0000m, true),
+                10m, 1.65m, 1.5m, 1.5m, 0m, true, 14.0m, 21.0m, 0.13m, 210.00m, true),
             // B厂按件固定
             new(103, 2, "B厂(3%)", "CG-003", new DateOnly(2026, 4, 15), "2026-04", "2026-04",
                 2, PriceMatchSource.RefDocMonth, PricingMode.FixedUnitPrice,
-                5m, null, 0m, 0m, null, false, 20.5m, 20.5m, 0.03m, 102.5000m, false)
+                5m, null, 0m, 0m, null, false, 20.5m, 20.5m, 0.03m, 102.50m, false)
         };
 
         DateOnly today = new(2026, 6, 1);
