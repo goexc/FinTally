@@ -424,7 +424,13 @@ public sealed partial class MaterialImportService
             throw new ArgumentException("起始日期不能晚于终止日期。");
         }
 
-        if (request.PricingMode == PricingMode.WeightCappedKg && request.DrawingWeight <= 0m)
+        if (request.DrawingWeight < 0m)
+        {
+            throw new ArgumentException("图纸重量不能为负数。");
+        }
+
+        decimal roundedDrawingWeight = FinanceMath.RoundMetric(request.DrawingWeight);
+        if (request.PricingMode == PricingMode.WeightCappedKg && roundedDrawingWeight <= 0m)
         {
             throw new ArgumentException("公斤封顶模式下图纸重量必须大于 0。");
         }
@@ -434,21 +440,31 @@ public sealed partial class MaterialImportService
             throw new ArgumentException("批准含税单价不能为负数。");
         }
 
-        if (request.TaxRate < 0m || request.TaxRate > 1m)
+        decimal? roundedUnitPrice = request.UnitPrice.HasValue ? FinanceMath.RoundMetric(request.UnitPrice.Value) : null;
+        decimal roundedTaxRate = FinanceMath.RoundTaxRate(request.TaxRate);
+
+        if (roundedTaxRate < 0m || roundedTaxRate > 1m)
         {
             throw new ArgumentException("税率必须在 0 ~ 1 之间（如 0.13 代表 13%）。");
         }
 
+        MaterialPriceRuleUpdateRequest normalizedRequest = request with
+        {
+            DrawingWeight = roundedDrawingWeight,
+            UnitPrice = roundedUnitPrice,
+            TaxRate = roundedTaxRate
+        };
+
         IReadOnlyList<MaterialPriceRuleView> allRules = await _materialRepository.QueryPriceRuleViewsAsync(includeVoided: true, ct: ct);
-        MaterialPriceRuleView current = allRules.FirstOrDefault(r => r.RuleId == request.RuleId)
-            ?? throw new InvalidOperationException($"找不到价格规则 #{request.RuleId}。");
+        MaterialPriceRuleView current = allRules.FirstOrDefault(r => r.RuleId == normalizedRequest.RuleId)
+            ?? throw new InvalidOperationException($"找不到价格规则 #{normalizedRequest.RuleId}。");
 
         if (!current.IsVoided)
         {
             var siblings = allRules
-                .Where(r => !r.IsVoided && r.SupplierId == current.SupplierId && r.MaterialId == current.MaterialId && r.RuleId != request.RuleId)
+                .Where(r => !r.IsVoided && r.SupplierId == current.SupplierId && r.MaterialId == current.MaterialId && r.RuleId != normalizedRequest.RuleId)
                 .Select(r => new PriceRangeEntry($"规则#{r.RuleId}", "G", r.SupplierName, r.SpecCode, r.EffectiveFrom, r.EffectiveTo, false))
-                .Append(new PriceRangeEntry("本次编辑", "G", current.SupplierName, current.SpecCode, request.EffectiveFrom, request.EffectiveTo, false))
+                .Append(new PriceRangeEntry("本次编辑", "G", current.SupplierName, current.SpecCode, normalizedRequest.EffectiveFrom, normalizedRequest.EffectiveTo, false))
                 .ToList();
 
             DateRangeCheckReport report = DateRangeOverlapChecker.Check(siblings);
@@ -458,11 +474,11 @@ public sealed partial class MaterialImportService
             }
         }
 
-        await _materialRepository.UpdatePriceRuleAsync(request, ct);
+        await _materialRepository.UpdatePriceRuleAsync(normalizedRequest, ct);
         await _auditLogRepository.AppendAsync(
             "MATERIAL_RULE_UPDATE",
-            $"Rule#{request.RuleId}",
-            $"编辑价格规则 #{request.RuleId}（{current.SupplierName} / {current.SpecCode}）：单价={request.UnitPrice?.ToString() ?? "待批"}，图重={request.DrawingWeight}，税率={request.TaxRate:P0}，区间={request.EffectiveFrom:yyyy-MM-dd}~{request.EffectiveTo:yyyy-MM-dd}",
+            $"Rule#{normalizedRequest.RuleId}",
+            $"编辑价格规则 #{normalizedRequest.RuleId}（{current.SupplierName} / {current.SpecCode}）：单价={(normalizedRequest.UnitPrice.HasValue ? FinanceMath.FormatMetric(normalizedRequest.UnitPrice.Value) : "待批")}，图重={FinanceMath.FormatMetric(normalizedRequest.DrawingWeight)}，税率={FinanceMath.FormatExact(normalizedRequest.TaxRate * 100m)}%，区间={normalizedRequest.EffectiveFrom:yyyy-MM-dd}~{normalizedRequest.EffectiveTo:yyyy-MM-dd}",
             ct);
     }
 

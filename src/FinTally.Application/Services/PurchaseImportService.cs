@@ -348,8 +348,8 @@ public sealed class PurchaseImportService
                             MaterialName = x.MaterialName,
                             Spec = x.Spec,
                             Unit = x.Unit,
-                            Quantity = x.Quantity,
-                            DeliveryWeight = x.DeliveryWeight,
+                            Quantity = FinanceMath.RoundMetric(x.Quantity),
+                            DeliveryWeight = x.DeliveryWeight.HasValue ? FinanceMath.RoundMetric(x.DeliveryWeight.Value) : null,
                             PricingMode = pricingModeOverrides is not null && pricingModeOverrides.TryGetValue(x.BusinessKey, out PricingMode overrideMode)
                                 ? overrideMode
                                 : x.InferredPricingMode,
@@ -381,8 +381,8 @@ public sealed class PurchaseImportService
                         MaterialName = c.MaterialName,
                         Spec = c.Spec,
                         Unit = c.Unit,
-                        Quantity = c.Quantity,
-                        DeliveryWeight = c.DeliveryWeight,
+                        Quantity = FinanceMath.RoundMetric(c.Quantity),
+                        DeliveryWeight = c.DeliveryWeight.HasValue ? FinanceMath.RoundMetric(c.DeliveryWeight.Value) : null,
                         PricingMode = pricingModeOverrides is not null && pricingModeOverrides.TryGetValue(c.BusinessKey, out PricingMode overrideMode)
                             ? overrideMode
                             : c.InferredPricingMode,

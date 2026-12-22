@@ -208,7 +208,8 @@ public sealed class AccountingService
             throw new ArgumentOutOfRangeException(nameof(deliveryWeight), "送货重量不能为负数。");
         }
 
-        bool updated = await _purchaseRepository.UpdateItemDeliveryWeightAsync(itemId, deliveryWeight, ct);
+        decimal roundedWeight = FinanceMath.RoundMetric(deliveryWeight);
+        bool updated = await _purchaseRepository.UpdateItemDeliveryWeightAsync(itemId, roundedWeight, ct);
         if (!updated)
         {
             return false;
@@ -217,7 +218,7 @@ public sealed class AccountingService
         await _auditLogRepository.AppendAsync(
             "UPDATE_WEIGHT",
             itemId.ToString(),
-            $"补录明细 #{itemId} 送货重量为 {FinanceMath.FormatExact(deliveryWeight)} kg 并触发自动重算。",
+            $"补录明细 #{itemId} 送货重量为 {FinanceMath.FormatMetric(roundedWeight)} kg 并触发自动重算。",
             ct);
 
         await RunCalculationAsync(new AccountingRunFilter(IncludeAlreadyCalculated: false), ct);
@@ -364,7 +365,7 @@ public sealed class AccountingService
         await _auditLogRepository.AppendAsync(
             "MANUAL_PRICE_RESOLVE",
             $"Item#{purchaseItemId}",
-            $"人工裁决明细 #{purchaseItemId}（{item.DocNo}/{item.Spec}）适用价格规则 #{priceRuleId}（区间 {rule.EffectiveFrom:yyyy-MM-dd}~{rule.EffectiveTo:yyyy-MM-dd}，单价 {rule.UnitPrice}），价税合计 ¥{FinanceMath.FormatAmount4(calc.GrossAmount)}",
+            $"人工裁决明细 #{purchaseItemId}（{item.DocNo}/{item.Spec}）适用价格规则 #{priceRuleId}（区间 {rule.EffectiveFrom:yyyy-MM-dd}~{rule.EffectiveTo:yyyy-MM-dd}，单价 {FinanceMath.FormatMetric(rule.UnitPrice.Value)}），价税合计 ¥{FinanceMath.FormatAmount2(calc.GrossAmount)}",
             ct);
 
         return calc;
@@ -417,7 +418,7 @@ public sealed class AccountingService
         await _auditLogRepository.AppendAsync(
             "EXPORT_ACCOUNTING_FLAT",
             Path.GetFileName(outputPath),
-            $"导出财务核算平铺汇总表 {details.Count} 行（价税合计 ¥{FinanceMath.FormatAmount4(totals.TotalGrossAmount)}）",
+            $"导出财务核算平铺汇总表 {details.Count} 行（价税合计 ¥{FinanceMath.FormatAmount2(totals.TotalGrossAmount)}）",
             ct);
 
         return details.Count;

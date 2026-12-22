@@ -134,8 +134,9 @@ public sealed class ReconciliationService
             await _purchaseRepository.QueryInternalRowsForReconcileAsync(
                 request.SupplierId, request.DateFrom, request.DateTo, request.FilterByRefYearMonth, ct);
 
+        decimal roundedTolerance = FinanceMath.RoundAmount(request.ToleranceAmount);
         ReconciliationResult engineResult = ReconciliationEngine.Reconcile(
-            internalRows, supplierRows, request.ToleranceAmount);
+            internalRows, supplierRows, roundedTolerance);
 
         string sessionNo = $"REC-{DateTime.Now:yyyyMMdd-HHmmss-fff}-{Guid.NewGuid().ToString("N")[..4].ToUpperInvariant()}";
         var session = new ReconciliationSession
@@ -146,7 +147,7 @@ public sealed class ReconciliationService
             DateTo = request.DateTo,
             SupplierFileName = parsed.FileName,
             SupplierFileSha256 = parsed.FileSha256,
-            ToleranceAmount = request.ToleranceAmount,
+            ToleranceAmount = roundedTolerance,
             InternalCount = engineResult.InternalCount,
             SupplierCount = engineResult.SupplierCount,
             MatchedCount = engineResult.MatchedCount,
@@ -189,7 +190,7 @@ public sealed class ReconciliationService
         await _auditLogRepository.AppendAsync(
             "RECONCILE_RUN",
             sessionNo,
-            $"执行供应商对账（{targetSupplier.CanonicalName}，{request.DateFrom:yyyy-MM-dd}~{request.DateTo:yyyy-MM-dd}）：一致 {engineResult.MatchedCount}、尾差通过 {engineResult.ToleranceMatchedCount}、差异 {engineResult.DiscrepancyCount}、净差额 ¥{FinanceMath.FormatAmount4(engineResult.DiffGrossTotal)}",
+            $"执行供应商对账（{targetSupplier.CanonicalName}，{request.DateFrom:yyyy-MM-dd}~{request.DateTo:yyyy-MM-dd}）：一致 {engineResult.MatchedCount}、尾差通过 {engineResult.ToleranceMatchedCount}、差异 {engineResult.DiscrepancyCount}、净差额 ¥{FinanceMath.FormatAmount2(engineResult.DiffGrossTotal)}",
             ct);
 
         return new ReconciliationRunOutcome(session, targetSupplier.CanonicalName, engineResult, warnings, voucherInvoiceMap);
