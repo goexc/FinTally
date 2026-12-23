@@ -102,11 +102,11 @@ public sealed class MatchingDedupReconcileTests
     {
         var entries = new[]
         {
-            new PriceRangeEntry("行2", "S1|A", "盛祥机械", "A", new DateOnly(2026, 1, 1), new DateOnly(2026, 6, 30), false),
-            new PriceRangeEntry("行3", "S1|A", "盛祥机械", "A", new DateOnly(2026, 6, 30), new DateOnly(2026, 12, 31), false), // 重叠 1 天
-            new PriceRangeEntry("行4", "S1|B", "盛祥机械", "B", new DateOnly(2026, 1, 1), new DateOnly(2026, 3, 31), false),
-            new PriceRangeEntry("行5", "S1|B", "盛祥机械", "B", new DateOnly(2026, 5, 1), new DateOnly(2026, 12, 31), false), // 4月断档
-            new PriceRangeEntry("行6", "S1|B", "盛祥机械", "B", new DateOnly(2026, 1, 1), new DateOnly(2026, 12, 31), true)   // 作废忽略
+            new PriceRangeEntry("行2", "S1|A", "示例乙机械", "A", new DateOnly(2026, 1, 1), new DateOnly(2026, 6, 30), false),
+            new PriceRangeEntry("行3", "S1|A", "示例乙机械", "A", new DateOnly(2026, 6, 30), new DateOnly(2026, 12, 31), false), // 重叠 1 天
+            new PriceRangeEntry("行4", "S1|B", "示例乙机械", "B", new DateOnly(2026, 1, 1), new DateOnly(2026, 3, 31), false),
+            new PriceRangeEntry("行5", "S1|B", "示例乙机械", "B", new DateOnly(2026, 5, 1), new DateOnly(2026, 12, 31), false), // 4月断档
+            new PriceRangeEntry("行6", "S1|B", "示例乙机械", "B", new DateOnly(2026, 1, 1), new DateOnly(2026, 12, 31), true)   // 作废忽略
         };
 
         DateRangeCheckReport report = DateRangeOverlapChecker.Check(entries);
@@ -280,5 +280,116 @@ public sealed class MatchingDedupReconcileTests
             Assert.Null(res.ExtractedWeightKg);
             Assert.False(string.IsNullOrWhiteSpace(res.WarningMessage));
         }
+    }
+
+    [Fact]
+    public void PriceRuleMatcher_BlocksCalculation_WhenItemPricingModeMismatchesRule()
+    {
+        var kgRule = new MaterialPriceRule
+        {
+            Id = 1,
+            PricingMode = PricingMode.WeightCappedKg,
+            DrawingWeight = 1.50m,
+            UnitPrice = 10.00m,
+            TaxRate = 0.13m,
+            EffectiveFrom = new DateOnly(2026, 1, 1),
+            EffectiveTo = new DateOnly(2026, 12, 31)
+        };
+
+        PriceMatchResult mismatch1 = PriceRuleMatcher.Match([kgRule], "PV-2026-04-0001", new DateOnly(2026, 4, 1), null, PricingMode.FixedUnitPrice);
+        Assert.Equal(CalcStatus.PricingModeMismatch, mismatch1.Status);
+        Assert.Contains("计价模式不匹配", mismatch1.DiagnosticMessage);
+
+        var fixedRule = new MaterialPriceRule
+        {
+            Id = 2,
+            PricingMode = PricingMode.FixedUnitPrice,
+            DrawingWeight = 0m,
+            UnitPrice = 20.00m,
+            TaxRate = 0.13m,
+            EffectiveFrom = new DateOnly(2026, 1, 1),
+            EffectiveTo = new DateOnly(2026, 12, 31)
+        };
+
+        PriceMatchResult mismatch2 = PriceRuleMatcher.Match([fixedRule], "PV-2026-04-0001", new DateOnly(2026, 4, 1), 1.2m, PricingMode.WeightCappedKg);
+        Assert.Equal(CalcStatus.PricingModeMismatch, mismatch2.Status);
+    }
+
+    [Fact]
+    public void ReconciliationEngine_RejectsMissingAmounts_AndSupportsSplitWarehouseBuckets()
+    {
+        var internalSingle = new ReconcileInternalRow(
+            1, "PK-1", new DateOnly(2026, 4, 1), "PV-2026-04-01", "压板", "SP-1",
+            "PK-1|PV-2026-04-01|压板|SP-1", 10m, 1.0m, 1.0m, 0m, 15.0m, 132.74m, 17.26m, 150.00m, 0.13m);
+        var supplierBlankAmounts = new ReconcileSupplierRow(
+            10, "PK-1", new DateOnly(2026, 4, 1), "INV-1", "PV-2026-04-01",
+            "压板", "SP-1", 10m, 1.0m, 1.0m, 0m, null, null, null, null, 0.13m);
+
+        ReconciliationResult missingRes = ReconciliationEngine.Reconcile([internalSingle], [supplierBlankAmounts], 0.01m);
+        Assert.Equal(0, missingRes.MatchedCount);
+        Assert.Equal(1, missingRes.DiscrepancyCount);
+        Assert.Equal(ReconcileMatchStatus.PriceOrAmountDiff, missingRes.Lines[0].MatchStatus);
+
+        // 合法拆仓（|SPLIT#...）与供应商无 BusinessKey 文件双向匹配
+        var splitA = new ReconcileInternalRow(
+            2, "PK-2", new DateOnly(2026, 4, 2), "PV-2026-04-02", "胶垫", "SP-2",
+            "PK-2|PV-2026-04-02|胶垫|SP-2", 5m, 1.0m, 1.0m, 0m, 10m, 44.25m, 5.75m, 50.00m, 0.13m);
+        var splitB = new ReconcileInternalRow(
+            3, "PK-2", new DateOnly(2026, 4, 2), "PV-2026-04-02", "胶垫", "SP-2",
+            "PK-2|PV-2026-04-02|胶垫|SP-2|SPLIT#2:WH2", 8m, 1.0m, 1.0m, 0m, 10m, 70.80m, 9.20m, 80.00m, 0.13m);
+        var supSplitA = new ReconcileSupplierRow(
+            1, "PK-2", new DateOnly(2026, 4, 2), "INV-2", "PV-2026-04-02",
+            "胶垫", "SP-2", 5m, 1.0m, 1.0m, 0m, 10m, 44.25m, 5.75m, 50.00m, 0.13m);
+        var supSplitB = new ReconcileSupplierRow(
+            2, "PK-2", new DateOnly(2026, 4, 2), "INV-2", "PV-2026-04-02",
+            "胶垫", "SP-2", 8m, 1.0m, 1.0m, 0m, 10m, 70.80m, 9.20m, 80.00m, 0.13m);
+
+        ReconciliationResult splitRes = ReconciliationEngine.Reconcile([splitA, splitB], [supSplitA, supSplitB], 0m);
+        Assert.Equal(2, splitRes.MatchedCount);
+        Assert.Equal(0, splitRes.DiscrepancyCount);
+    }
+
+    [Fact]
+    public void FinanceMath_TryParseTaxRate_RejectsAmbiguousOneAndComma()
+    {
+        Assert.False(FinanceMath.TryParseTaxRate("1", out _));
+        Assert.False(FinanceMath.TryParseTaxRate("1,5", out _));
+        Assert.True(FinanceMath.TryParseTaxRate("1%", out decimal r1));
+        Assert.Equal(0.01m, r1);
+        Assert.True(FinanceMath.TryParseTaxRate("0.01", out decimal r2));
+        Assert.Equal(0.01m, r2);
+        Assert.True(FinanceMath.TryParseTaxRate("13％", out decimal r3));
+        Assert.Equal(0.13m, r3);
+    }
+
+    [Fact]
+    public void ReconciliationEngine_CoversFallbackMatching_WeightDeviationDiff_AndDuplicateInFile()
+    {
+        var internalRow = new ReconcileInternalRow(
+            10, "PK-10", new DateOnly(2026, 7, 5), "PV-2026-07-001", "底座", "DZ-10",
+            "PK-10|PV-2026-07-001|底座|DZ-10", 4m, 2.0m, 2.0m, 0m, 20m, 70.80m, 9.20m, 80.00m, 0.13m);
+
+        // 1. 供应商缺 DocNo 走 FallbackKey（带 [降级匹配需复核]），且重量不一致报 WeightDiff
+        var supFallbackWeightDiff = new ReconcileSupplierRow(
+            1, null, new DateOnly(2026, 7, 5), null, "PV-2026-07-001",
+            "底座", "DZ-10", 4m, 1.8m, 2.0m, -0.2m, 20m, 70.80m, 9.20m, 80.00m, 0.13m);
+        ReconciliationResult resFallback = ReconciliationEngine.Reconcile([internalRow], [supFallbackWeightDiff], 0m);
+        Assert.Single(resFallback.Lines);
+        Assert.Equal(ReconcileMatchType.FallbackKey, resFallback.Lines[0].MatchType);
+        Assert.Equal(ReconcileMatchStatus.WeightDiff, resFallback.Lines[0].MatchStatus);
+        Assert.Contains("[降级匹配需复核]", resFallback.Lines[0].DiffSummary);
+
+        // 2. 供应商文件内重复单行报 DuplicateInFile
+        var supExact1 = new ReconcileSupplierRow(
+            2, "PK-10", new DateOnly(2026, 7, 5), null, "PV-2026-07-001",
+            "底座", "DZ-10", 4m, 2.0m, 2.0m, 0m, 20m, 70.80m, 9.20m, 80.00m, 0.13m);
+        var supExact2 = supExact1 with { SourceRowNo = 3 };
+        ReconciliationResult resDup = ReconciliationEngine.Reconcile([internalRow], [supExact1, supExact2], 0m);
+        Assert.Contains(resDup.Lines, l => l.MatchStatus == ReconcileMatchStatus.DuplicateInFile);
+
+        // 3. 偏差重量不符报 DeviationDiff
+        var supDevDiff = supExact1 with { UnitWeightDeviation = -0.1m };
+        ReconciliationResult resDev = ReconciliationEngine.Reconcile([internalRow], [supDevDiff], 0m);
+        Assert.Equal(ReconcileMatchStatus.DeviationDiff, resDev.Lines[0].MatchStatus);
     }
 }

@@ -14,6 +14,7 @@ public sealed class DomainDisplayLabelsTests
         Assert.Equal("缺送货重量", CalcStatus.MissingWeight.ToDisplayText());
         Assert.Equal("周期无有效价", CalcStatus.NoValidPrice.ToDisplayText());
         Assert.Equal("月内多价冲突", CalcStatus.ConflictPrice.ToDisplayText());
+        Assert.Equal("计价模式不匹配", CalcStatus.PricingModeMismatch.ToDisplayText());
 
         foreach (CalcStatus status in Enum.GetValues<CalcStatus>())
         {

@@ -11,13 +11,13 @@ public sealed class MaterialPriceTrendBuilderTests
     {
         var rules = new List<MaterialPriceTrendRuleInput>
         {
-            new(1, 10, "盛祥机械", PricingMode.WeightCappedKg, 2.0m, 10.0m, 0.13m,
+            new(1, 10, "示例乙机械", PricingMode.WeightCappedKg, 2.0m, 10.0m, 0.13m,
                 new DateOnly(2026, 1, 1), new DateOnly(2026, 3, 31), false, "Q1", "SPEC-A"),
             // 紧贴 Q1（4月1日调价 + 图重不变）
-            new(2, 10, "盛祥机械", PricingMode.WeightCappedKg, 2.0m, 11.0m, 0.13m,
+            new(2, 10, "示例乙机械", PricingMode.WeightCappedKg, 2.0m, 11.0m, 0.13m,
                 new DateOnly(2026, 4, 1), new DateOnly(2026, 5, 31), false, "Q2涨价", "SPEC-A"),
             // 与 Q2 之间存在 6月1日~6月30日 共 30 天断档，且 7月1日改为按件固定
-            new(3, 10, "盛祥机械", PricingMode.FixedUnitPrice, 0m, 23.5m, 0.13m,
+            new(3, 10, "示例乙机械", PricingMode.FixedUnitPrice, 0m, 23.5m, 0.13m,
                 new DateOnly(2026, 7, 1), new DateOnly(2026, 9, 30), false, "改按件", "SPEC-A")
         };
 
@@ -173,9 +173,9 @@ public sealed class MaterialPriceTrendBuilderTests
     {
         var rules = new List<MaterialPriceTrendRuleInput>
         {
-            new(1, 10, "盛祥机械", PricingMode.FixedUnitPrice, 0m, 10.0m, 0.13m,
+            new(1, 10, "示例乙机械", PricingMode.FixedUnitPrice, 0m, 10.0m, 0.13m,
                 new DateOnly(2026, 1, 1), new DateOnly(2026, 6, 30), false, null, "S-V"),
-            new(2, 10, "盛祥机械", PricingMode.FixedUnitPrice, 0m, 99.0m, 0.13m,
+            new(2, 10, "示例乙机械", PricingMode.FixedUnitPrice, 0m, 99.0m, 0.13m,
                 new DateOnly(2026, 3, 1), new DateOnly(2026, 4, 30), true, "录错作废", "S-V")
         };
 
@@ -199,9 +199,9 @@ public sealed class MaterialPriceTrendBuilderTests
     {
         var rules = new List<MaterialPriceTrendRuleInput>
         {
-            new(1, 10, "盛祥机械", PricingMode.WeightCappedKg, 1.0m, 12.0m, 0.13m,
+            new(1, 10, "示例乙机械", PricingMode.WeightCappedKg, 1.0m, 12.0m, 0.13m,
                 new DateOnly(2026, 1, 1), new DateOnly(2026, 3, 31), false, "旧图重", "S-W"),
-            new(2, 10, "盛祥机械", PricingMode.WeightCappedKg, 1.2m, 12.0m, 0.13m,
+            new(2, 10, "示例乙机械", PricingMode.WeightCappedKg, 1.2m, 12.0m, 0.13m,
                 new DateOnly(2026, 4, 1), new DateOnly(2026, 6, 30), false, "改图增重", "S-W")
         };
 
