@@ -341,9 +341,9 @@ public static class MaterialPriceTrendBuilder
                 {
                     if (!r.IsVoided)
                     {
-                        totalPendingCount++;
                         if (TryClampInterval(r.EffectiveFrom, r.EffectiveTo, displayFrom, displayTo, out DateOnly pFrom, out DateOnly pTo))
                         {
+                            totalPendingCount++;
                             pendingBands.Add(new PriceTrendPendingBand(
                                 RuleId: r.RuleId,
                                 SupplierId: r.SupplierId,
@@ -416,6 +416,7 @@ public static class MaterialPriceTrendBuilder
             voidedSegments.Sort((a, b) => a.EffectiveFrom.CompareTo(b.EffectiveFrom));
             pendingBands.Sort((a, b) => a.EffectiveFrom.CompareTo(b.EffectiveFrom));
 
+            DateOnly? maxEffectiveTo = null;
             for (int i = 0; i < activePricedRules.Count; i++)
             {
                 var curr = activePricedRules[i];
@@ -452,16 +453,23 @@ public static class MaterialPriceTrendBuilder
 
                 if (i == 0)
                 {
+                    maxEffectiveTo = curr.Rule.EffectiveTo;
                     continue;
                 }
 
                 var prev = activePricedRules[i - 1];
-                if (IsOpenEndedDate(prev.Rule.EffectiveTo))
+                DateOnly prevFarEnd = maxEffectiveTo ?? prev.Rule.EffectiveTo;
+                if (curr.Rule.EffectiveTo > prevFarEnd)
+                {
+                    maxEffectiveTo = curr.Rule.EffectiveTo;
+                }
+
+                if (IsOpenEndedDate(prevFarEnd))
                 {
                     continue;
                 }
 
-                DateOnly expectedNext = prev.Rule.EffectiveTo.AddDays(1);
+                DateOnly expectedNext = prevFarEnd.AddDays(1);
                 if (expectedNext == curr.Rule.EffectiveFrom)
                 {
                     // 相邻区间紧贴：记录垂直阶跃
@@ -707,7 +715,7 @@ public static class MaterialPriceTrendBuilder
 
         if (!minDate.HasValue)
         {
-            DateOnly fallbackFrom = today.AddMonths(-6);
+            DateOnly fallbackFrom = today.DayNumber > 183 ? today.AddMonths(-6) : DateOnly.MinValue;
             return (fallbackFrom, today, fallbackFrom, today);
         }
 

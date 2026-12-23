@@ -14,6 +14,7 @@ public static class DomainDisplayLabels
         CalcStatus.MissingWeight => "缺送货重量",
         CalcStatus.NoValidPrice => "周期无有效价",
         CalcStatus.ConflictPrice => "月内多价冲突",
+        CalcStatus.PricingModeMismatch => "计价模式不匹配",
         _ => "未知状态"
     };
 

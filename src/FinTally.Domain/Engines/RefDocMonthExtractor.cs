@@ -1,4 +1,6 @@
+using System.Globalization;
 using System.Text.RegularExpressions;
+using FinTally.Domain.ValueObjects;
 
 namespace FinTally.Domain.Engines;
 
@@ -28,8 +30,8 @@ public static partial class RefDocMonthExtractor
     [GeneratedRegex(@"^[A-Za-z]+[-_/]?(20\d{2})[-/_]?(0[1-9]|1[0-2])(?:[-/_]|$|\d)", RegexOptions.CultureInvariant)]
     private static partial Regex PrefixedDocRegex();
 
-    // 兜底匹配任意独立的 YYYY-MM 或 YYYY/MM
-    [GeneratedRegex(@"(?<!\d)(20\d{2})[-/](0[1-9]|1[0-2])(?!\d)", RegexOptions.CultureInvariant)]
+    // 兜底匹配任意独立的 YYYY-MM、YYYY/MM 或 YYYY_MM
+    [GeneratedRegex(@"(?<!\d)(20\d{2})[-/_](0[1-9]|1[0-2])(?!\d)", RegexOptions.CultureInvariant)]
     private static partial Regex GenericYearMonthRegex();
 
     public static bool TryExtract(string? refDocNo, out YearMonth yearMonth)
@@ -40,7 +42,7 @@ public static partial class RefDocMonthExtractor
             return false;
         }
 
-        string trimmed = refDocNo.Trim();
+        string trimmed = TextNormalizer.NormalizeDisplay(refDocNo);
         Match match = PrefixedDocRegex().Match(trimmed);
         if (!match.Success)
         {
@@ -52,8 +54,8 @@ public static partial class RefDocMonthExtractor
             return false;
         }
 
-        int year = int.Parse(match.Groups[1].Value);
-        int month = int.Parse(match.Groups[2].Value);
+        int year = int.Parse(match.Groups[1].Value, CultureInfo.InvariantCulture);
+        int month = int.Parse(match.Groups[2].Value, CultureInfo.InvariantCulture);
         if (month is < 1 or > 12)
         {
             return false;

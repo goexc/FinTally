@@ -1,5 +1,7 @@
+using System.Globalization;
 using FinTally.Domain.Entities;
 using FinTally.Domain.Enums;
+using FinTally.Domain.ValueObjects;
 
 namespace FinTally.Domain.Engines;
 
@@ -42,7 +44,7 @@ public static class PriceRuleMatcher
             source = PriceMatchSource.DocDate;
             windowStart = docDate;
             windowEnd = docDate;
-            matchKey = docDate.ToString("yyyy-MM-dd");
+            matchKey = docDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
         }
 
         if (candidateRules is null || candidateRules.Count == 0)
@@ -59,7 +61,7 @@ public static class PriceRuleMatcher
         var overlapping = new List<MaterialPriceRule>(2);
         foreach (MaterialPriceRule rule in candidateRules)
         {
-            if (rule.IsVoided)
+            if (rule.IsVoided || rule.EffectiveFrom > rule.EffectiveTo)
             {
                 continue;
             }
@@ -97,6 +99,19 @@ public static class PriceRuleMatcher
         bool isPartialMonth = source == PriceMatchSource.RefDocMonth
             && (matched.EffectiveFrom > windowStart || matched.EffectiveTo < windowEnd);
 
+        // 计价模式冲突阻断（例如：采购单因空备注/非标准备注推断为「按件固定」，但匹配到的价格表规则为「公斤封顶（元/kg）」）
+        if (itemPricingMode.HasValue && itemPricingMode.Value != matched.PricingMode)
+        {
+            return new PriceMatchResult(
+                CalcStatus.PricingModeMismatch,
+                matched,
+                source,
+                matchKey,
+                isPartialMonth,
+                $"计价模式不匹配：采购明细为「{itemPricingMode.Value.ToDisplayText()}」，但命中的价格规则（ID={matched.Id}）为「{matched.PricingMode.ToDisplayText()}」，已阻断核算，请核对备注栏单重或调整计价方式。",
+                itemPricingMode.Value);
+        }
+
         if (!matched.UnitPrice.HasValue)
         {
             return new PriceMatchResult(
@@ -111,7 +126,7 @@ public static class PriceRuleMatcher
 
         if (effectiveMode == PricingMode.WeightCappedKg)
         {
-            if (!deliveryWeight.HasValue)
+            if (!deliveryWeight.HasValue || deliveryWeight.Value <= 0m)
             {
                 return new PriceMatchResult(
                     CalcStatus.MissingWeight,
@@ -119,11 +134,11 @@ public static class PriceRuleMatcher
                     source,
                     matchKey,
                     isPartialMonth,
-                    "该物料按公斤计价，但采购明细缺少送货重量。",
+                    "该物料按公斤计价，但采购明细缺少大于 0 的送货重量。",
                     effectiveMode);
             }
 
-            if (matched.DrawingWeight <= 0m)
+            if (FinanceMath.RoundMetric(matched.DrawingWeight) <= 0m)
             {
                 return new PriceMatchResult(
                     CalcStatus.MissingWeight,

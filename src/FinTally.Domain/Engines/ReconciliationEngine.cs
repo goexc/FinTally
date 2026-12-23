@@ -1,3 +1,4 @@
+using System.Globalization;
 using FinTally.Domain.Enums;
 using FinTally.Domain.ValueObjects;
 
@@ -95,17 +96,23 @@ public static class ReconciliationEngine
             throw new ArgumentOutOfRangeException(nameof(toleranceAmount), "金额容差不能为负数。");
         }
 
-        var lines = new List<ReconcileLineResult>(Math.Max(internalRows.Count, supplierRows.Count));
-
-        // 1. 建立我方精确键索引与降级键队列
-        var internalByExactKey = new Dictionary<string, ReconcileInternalRow>(StringComparer.Ordinal);
+        // 1. 构建精确键多行桶索引（兼容合法拆仓/分批 |SPLIT#... 行）、引用单号降级索引与日期降级索引
+        var internalByBaseKey = new Dictionary<string, List<ReconcileInternalRow>>(StringComparer.Ordinal);
         var internalByRefFallback = new Dictionary<string, Queue<ReconcileInternalRow>>(StringComparer.Ordinal);
         var internalByDateFallback = new Dictionary<string, Queue<ReconcileInternalRow>>(StringComparer.Ordinal);
         var matchedInternalIds = new HashSet<long>();
+        var lines = new List<ReconcileLineResult>(Math.Max(internalRows.Count, supplierRows.Count));
 
         foreach (ReconcileInternalRow row in internalRows)
         {
-            internalByExactKey[row.BusinessKey] = row;
+            string baseKey = TextNormalizer.BuildPurchaseBusinessKey(row.DocNo, row.RefDocNo, row.MaterialName, row.Spec);
+            if (!internalByBaseKey.TryGetValue(baseKey, out List<ReconcileInternalRow>? bucket))
+            {
+                bucket = [];
+                internalByBaseKey[baseKey] = bucket;
+            }
+
+            bucket.Add(row);
 
             if (!string.IsNullOrWhiteSpace(row.RefDocNo))
             {
@@ -117,39 +124,83 @@ public static class ReconciliationEngine
             Enqueue(internalByDateFallback, dateKey, row);
         }
 
-        // 2. 扫描供应商行：检测供应商文件内部重复并执行精确匹配，未匹配且缺键的暂存进入降级匹配
-        var seenSupplierKeys = new HashSet<string>(StringComparer.Ordinal);
+        // 2. 扫描供应商行：优先按基础 4 键（单号+引用单号+货品+规格）匹配（含空引用单号及合法拆仓多行桶）
+        var seenSupplierSignatures = new HashSet<string>(StringComparer.Ordinal);
         var pendingFallback = new List<ReconcileSupplierRow>();
 
         foreach (ReconcileSupplierRow sup in supplierRows)
         {
-            bool hasFullExactKey = !string.IsNullOrWhiteSpace(sup.DocNo) && !string.IsNullOrWhiteSpace(sup.RefDocNo);
-            if (hasFullExactKey)
+            bool hasDocNo = !string.IsNullOrWhiteSpace(sup.DocNo);
+            if (hasDocNo)
             {
                 string exactKey = TextNormalizer.BuildPurchaseBusinessKey(
                     sup.DocNo!, sup.RefDocNo, sup.MaterialName, sup.Spec);
 
-                if (!seenSupplierKeys.Add(exactKey))
+                bool hasMultiBucket = internalByBaseKey.TryGetValue(exactKey, out List<ReconcileInternalRow>? bucket) && bucket.Count > 1;
+                string supLineSig = hasMultiBucket
+                    ? $"{exactKey}|{FinanceMath.ToScaled6(sup.Quantity).ToString(CultureInfo.InvariantCulture)}|{FinanceMath.ToScaled6Nullable(sup.DeliveryWeight)?.ToString(CultureInfo.InvariantCulture) ?? "NULL"}"
+                    : exactKey;
+
+                // 单行场景或拆仓同特征完全重复且超出桶容量 -> 文件内重复
+                if (bucket is null || bucket.Count == 1)
                 {
-                    lines.Add(new ReconcileLineResult(
-                        ReconcileMatchType.Unmatched,
-                        ReconcileMatchStatus.DuplicateInFile,
-                        null,
-                        sup,
-                        exactKey,
-                        sup.DocNo ?? string.Empty,
-                        sup.RefDocNo ?? string.Empty,
-                        sup.MaterialName,
-                        sup.Spec,
-                        sup.GrossAmount.HasValue ? FinanceMath.RoundAmount(sup.GrossAmount.Value) : null,
-                        $"供应商文件第 {sup.SourceRowNo} 行存在重复业务键（单号+引用单号+货品+规格）。"));
-                    continue;
+                    if (!seenSupplierSignatures.Add(exactKey))
+                    {
+                        lines.Add(new ReconcileLineResult(
+                            ReconcileMatchType.Unmatched,
+                            ReconcileMatchStatus.DuplicateInFile,
+                            null,
+                            sup,
+                            exactKey,
+                            sup.DocNo ?? string.Empty,
+                            sup.RefDocNo ?? string.Empty,
+                            sup.MaterialName,
+                            sup.Spec,
+                            sup.GrossAmount.HasValue ? FinanceMath.RoundAmount(sup.GrossAmount.Value) : null,
+                            $"供应商文件第 {sup.SourceRowNo} 行存在重复业务键（单号+引用单号+货品+规格）。"));
+                        continue;
+                    }
                 }
 
-                if (internalByExactKey.TryGetValue(exactKey, out ReconcileInternalRow? internalRow)
-                    && matchedInternalIds.Add(internalRow.PurchaseItemId))
+                ReconcileInternalRow? matchedInternal = null;
+                if (bucket is not null)
                 {
-                    lines.Add(CompareMatchedPair(ReconcileMatchType.ExactKey, internalRow, sup, toleranceAmount));
+                    // 优先从桶内找数量+送货重量完全一致且未匹配的拆仓行
+                    if (bucket.Count > 1)
+                    {
+                        decimal supQty = FinanceMath.RoundMetric(sup.Quantity);
+                        decimal? supW = sup.DeliveryWeight.HasValue ? FinanceMath.RoundMetric(sup.DeliveryWeight.Value) : null;
+                        matchedInternal = bucket.FirstOrDefault(r =>
+                            !matchedInternalIds.Contains(r.PurchaseItemId)
+                            && FinanceMath.RoundMetric(r.Quantity) == supQty
+                            && (r.DeliveryWeight.HasValue ? FinanceMath.RoundMetric(r.DeliveryWeight.Value) : (decimal?)null) == supW);
+                    }
+
+                    // 其次取桶内首条未匹配记录
+                    matchedInternal ??= bucket.FirstOrDefault(r => !matchedInternalIds.Contains(r.PurchaseItemId));
+
+                    if (matchedInternal is null && bucket.Count > 1)
+                    {
+                        lines.Add(new ReconcileLineResult(
+                            ReconcileMatchType.Unmatched,
+                            ReconcileMatchStatus.DuplicateInFile,
+                            null,
+                            sup,
+                            exactKey,
+                            sup.DocNo ?? string.Empty,
+                            sup.RefDocNo ?? string.Empty,
+                            sup.MaterialName,
+                            sup.Spec,
+                            sup.GrossAmount.HasValue ? FinanceMath.RoundAmount(sup.GrossAmount.Value) : null,
+                            $"供应商文件第 {sup.SourceRowNo} 行超出我方同业务键拆仓行数，判定为文件内重复。"));
+                        continue;
+                    }
+                }
+
+                if (matchedInternal is not null && matchedInternalIds.Add(matchedInternal.PurchaseItemId))
+                {
+                    seenSupplierSignatures.Add(supLineSig);
+                    lines.Add(CompareMatchedPair(ReconcileMatchType.ExactKey, matchedInternal, sup, toleranceAmount));
                 }
                 else
                 {
@@ -240,8 +291,8 @@ public static class ReconciliationEngine
         int toleranceCount = lines.Count(l => l.MatchStatus == ReconcileMatchStatus.MatchedTolerance);
         int discrepancyCount = lines.Count - matchedCount - toleranceCount;
 
-        decimal internalGrossTotal = FinanceMath.RoundAmount(internalRows.Sum(r => r.GrossAmount ?? 0m));
-        decimal supplierGrossTotal = FinanceMath.RoundAmount(supplierRows.Sum(r => r.GrossAmount ?? 0m));
+        decimal internalGrossTotal = FinanceMath.RoundAmount(internalRows.Sum(r => r.GrossAmount.HasValue ? FinanceMath.RoundAmount(r.GrossAmount.Value) : 0m));
+        decimal supplierGrossTotal = FinanceMath.RoundAmount(supplierRows.Sum(r => r.GrossAmount.HasValue ? FinanceMath.RoundAmount(r.GrossAmount.Value) : 0m));
         decimal diffGrossTotal = FinanceMath.RoundAmount(supplierGrossTotal - internalGrossTotal);
 
         return new ReconciliationResult(
@@ -277,7 +328,7 @@ public static class ReconciliationEngine
         {
             primaryDiffStatus ??= ReconcileMatchStatus.QtyDiff;
             decimal diffQty = FinanceMath.RoundMetric(supQty - intQty);
-            diffs.Add($"数量不符(我方 {FinanceMath.FormatMetric(intQty)} vs 供应商 {FinanceMath.FormatMetric(supQty)}, 差 {diffQty:+0.##;-0.##;0})");
+            diffs.Add($"数量不符(我方 {FinanceMath.FormatMetric(intQty)} vs 供应商 {FinanceMath.FormatMetric(supQty)}, 差 {diffQty.ToString("+0.##;-0.##;0", CultureInfo.InvariantCulture)})");
         }
 
         if (supplierRow.DeliveryWeight.HasValue && internalRow.DeliveryWeight.HasValue)
@@ -324,7 +375,7 @@ public static class ReconciliationEngine
             }
         }
 
-        // 含税单价核对（若双方均有值，按 2 位小数口径校验）
+        // 含税单价核对（若单边缺失或双方不一致均需阻断）
         if (supplierRow.UnitPrice.HasValue && internalRow.UnitPrice.HasValue)
         {
             decimal intUnitPrice = FinanceMath.RoundMetric(internalRow.UnitPrice.Value);
@@ -334,6 +385,16 @@ public static class ReconciliationEngine
                 primaryDiffStatus ??= ReconcileMatchStatus.PriceOrAmountDiff;
                 diffs.Add($"含税单价不符(我方 {FinanceMath.FormatMetric(intUnitPrice)} vs 供应商 {FinanceMath.FormatMetric(supUnitPrice)})");
             }
+        }
+        else if (!supplierRow.UnitPrice.HasValue && internalRow.UnitPrice.HasValue)
+        {
+            primaryDiffStatus ??= ReconcileMatchStatus.PriceOrAmountDiff;
+            diffs.Add($"供应商缺失含税单价(我方 {FinanceMath.FormatMetric(internalRow.UnitPrice.Value)})");
+        }
+        else if (supplierRow.UnitPrice.HasValue && !internalRow.UnitPrice.HasValue)
+        {
+            primaryDiffStatus ??= ReconcileMatchStatus.PriceOrAmountDiff;
+            diffs.Add($"我方缺失含税单价(供应商 {FinanceMath.FormatMetric(supplierRow.UnitPrice.Value)})");
         }
 
         // 税率核对（15 列标准采购开单必填税率列，发现不一致或缺失时在差异说明中显式标注）
@@ -387,6 +448,17 @@ public static class ReconciliationEngine
             diffGross = FinanceMath.RoundAmount(supplierRow.GrossAmount.Value);
             diffs.Add("我方尚未核算金额，供应商已填写价税合计");
         }
+        else if (!supplierRow.GrossAmount.HasValue && internalRow.GrossAmount.HasValue)
+        {
+            primaryDiffStatus ??= ReconcileMatchStatus.PriceOrAmountDiff;
+            diffGross = FinanceMath.RoundAmount(-internalRow.GrossAmount.Value);
+            diffs.Add($"供应商缺失价税合计(我方 {FinanceMath.FormatAmount2(internalRow.GrossAmount.Value)})");
+        }
+        else
+        {
+            primaryDiffStatus ??= ReconcileMatchStatus.PriceOrAmountDiff;
+            diffs.Add("双方均未核算/填写价税合计，禁止标记一致");
+        }
 
         if (supplierRow.NetAmount.HasValue && internalRow.NetAmount.HasValue)
         {
@@ -407,6 +479,16 @@ public static class ReconciliationEngine
                 }
             }
         }
+        else if (!supplierRow.NetAmount.HasValue && internalRow.NetAmount.HasValue)
+        {
+            primaryDiffStatus ??= ReconcileMatchStatus.PriceOrAmountDiff;
+            diffs.Add($"供应商缺失非税金额(我方 {FinanceMath.FormatAmount2(internalRow.NetAmount.Value)})");
+        }
+        else if (supplierRow.NetAmount.HasValue && !internalRow.NetAmount.HasValue)
+        {
+            primaryDiffStatus ??= ReconcileMatchStatus.PriceOrAmountDiff;
+            diffs.Add($"我方缺失非税金额(供应商 {FinanceMath.FormatAmount2(supplierRow.NetAmount.Value)})");
+        }
 
         if (supplierRow.TaxAmount.HasValue && internalRow.TaxAmount.HasValue)
         {
@@ -426,6 +508,16 @@ public static class ReconciliationEngine
                     diffs.Add($"税额不符(我方 {FinanceMath.FormatAmount2(intTax)} vs 供应商 {FinanceMath.FormatAmount2(supTax)}, 差 {FinanceMath.FormatAmount2(diffTax)})");
                 }
             }
+        }
+        else if (!supplierRow.TaxAmount.HasValue && internalRow.TaxAmount.HasValue)
+        {
+            primaryDiffStatus ??= ReconcileMatchStatus.PriceOrAmountDiff;
+            diffs.Add($"供应商缺失税额(我方 {FinanceMath.FormatAmount2(internalRow.TaxAmount.Value)})");
+        }
+        else if (supplierRow.TaxAmount.HasValue && !internalRow.TaxAmount.HasValue)
+        {
+            primaryDiffStatus ??= ReconcileMatchStatus.PriceOrAmountDiff;
+            diffs.Add($"我方缺失税额(供应商 {FinanceMath.FormatAmount2(supplierRow.TaxAmount.Value)})");
         }
 
         ReconcileMatchStatus finalStatus = primaryDiffStatus
@@ -452,20 +544,14 @@ public static class ReconciliationEngine
     private static IReadOnlyList<ReconcileSpecSummary> BuildSpecSummaries(IReadOnlyList<ReconcileLineResult> lines)
     {
         return lines
-            .GroupBy(l =>
-            {
-                string specKey = TextNormalizer.NormalizeKeySegment(l.Spec);
-                return string.IsNullOrEmpty(specKey)
-                    ? $"NAME:{TextNormalizer.NormalizeKeySegment(l.MaterialName)}"
-                    : specKey;
-            }, StringComparer.Ordinal)
+            .GroupBy(l => TextNormalizer.ResolveMaterialLookupKey(l.Spec, l.MaterialName), StringComparer.Ordinal)
             .Select(g =>
             {
                 ReconcileLineResult first = g.First();
                 decimal internalQty = FinanceMath.RoundMetric(g.Sum(x => x.InternalRow?.Quantity ?? 0m));
                 decimal supplierQty = FinanceMath.RoundMetric(g.Sum(x => x.SupplierRow?.Quantity ?? 0m));
-                decimal internalGross = FinanceMath.RoundAmount(g.Sum(x => x.InternalRow?.GrossAmount ?? 0m));
-                decimal supplierGross = FinanceMath.RoundAmount(g.Sum(x => x.SupplierRow?.GrossAmount ?? 0m));
+                decimal internalGross = FinanceMath.RoundAmount(g.Sum(x => x.InternalRow?.GrossAmount is { } iv ? FinanceMath.RoundAmount(iv) : 0m));
+                decimal supplierGross = FinanceMath.RoundAmount(g.Sum(x => x.SupplierRow?.GrossAmount is { } sv ? FinanceMath.RoundAmount(sv) : 0m));
                 int discrepancyLines = g.Count(x =>
                     x.MatchStatus is not (ReconcileMatchStatus.Matched or ReconcileMatchStatus.MatchedTolerance));
 

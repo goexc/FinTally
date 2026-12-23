@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 
@@ -108,8 +109,8 @@ public static class TextNormalizer
             NormalizeKeySegment(materialName),
             NormalizeKeySegment(spec),
             NormalizeKeySegment(unit),
-            quantityScaled6.ToString(),
-            deliveryWeightScaled6?.ToString() ?? "NULL",
+            quantityScaled6.ToString(CultureInfo.InvariantCulture),
+            deliveryWeightScaled6?.ToString(CultureInfo.InvariantCulture) ?? "NULL",
             NormalizeKeySegment(refDocNo),
             NormalizeDisplay(remark));
 

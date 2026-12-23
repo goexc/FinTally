@@ -104,7 +104,7 @@ public static class FinanceMath
             trimmed = trimmed[..^1].Trim();
         }
 
-        if (!decimal.TryParse(trimmed, NumberStyles.Number, CultureInfo.InvariantCulture, out decimal parsed))
+        if (!decimal.TryParse(trimmed, NumberStyles.AllowDecimalPoint | NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out decimal parsed))
         {
             return false;
         }
@@ -121,19 +121,25 @@ public static class FinanceMath
                 return false;
             }
 
-            taxRate = parsed / 100m;
+            taxRate = RoundTaxRate(parsed / 100m);
             return true;
+        }
+
+        // 无百分号时，裸 "1" 存在 1%（小规模纳税人）与 100% 歧义，强制要求写明 "1%" 或 "0.01"
+        if (parsed == 1m)
+        {
+            return false;
         }
 
         if (parsed > 1m && parsed <= 100m)
         {
-            taxRate = parsed / 100m;
+            taxRate = RoundTaxRate(parsed / 100m);
             return true;
         }
 
-        if (parsed <= 1m)
+        if (parsed < 1m)
         {
-            taxRate = parsed;
+            taxRate = RoundTaxRate(parsed);
             return true;
         }
 

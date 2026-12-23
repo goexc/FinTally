@@ -41,9 +41,14 @@ public static class PricingCalculator
             throw new ArgumentOutOfRangeException(nameof(input), "含税单价不能为负数。");
         }
 
-        if (input.TaxRate < 0m)
+        if (input.TaxRate < 0m || input.TaxRate > 1m)
         {
-            throw new ArgumentOutOfRangeException(nameof(input), "税率不能为负数。");
+            throw new ArgumentOutOfRangeException(nameof(input), "税率需在 0 ~ 1 之间的小数比例（如 13% 请传入 0.13）。");
+        }
+
+        if (input.DrawingWeight < 0m)
+        {
+            throw new ArgumentOutOfRangeException(nameof(input), "图纸重量不能为负数。");
         }
 
         return input.PricingMode switch

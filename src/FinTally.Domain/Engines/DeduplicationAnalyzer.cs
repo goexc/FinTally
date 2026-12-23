@@ -19,7 +19,9 @@ public sealed record ExistingPurchaseSnapshot(
     bool IsLocked,
     string BatchNo,
     decimal Quantity,
-    decimal? DeliveryWeight);
+    decimal? DeliveryWeight,
+    DateOnly? DocDate = null,
+    string? SupplierName = null);
 
 public sealed record DeduplicationRowResult(
     IncomingPurchaseCandidate Candidate,

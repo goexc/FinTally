@@ -29,7 +29,8 @@ public enum CalcStatus
     MissingPrice,
     MissingWeight,
     NoValidPrice,
-    ConflictPrice
+    ConflictPrice,
+    PricingModeMismatch
 }
 
 public enum PriceMatchSource
