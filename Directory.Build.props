@@ -9,6 +9,6 @@
     <Deterministic>true</Deterministic>
     <Authors>FinTally</Authors>
     <Product>FinTally 财务核算与对账系统</Product>
-    <Version>1.5.1</Version>
+    <Version>1.7.0</Version>
   </PropertyGroup>
 </Project>

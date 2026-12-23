@@ -3,7 +3,7 @@
 
 #define MyAppName "FinTally 财务核算与供应商对账系统"
 #define MyAppShortName "FinTally"
-#define MyAppVersion "1.5.1"
+#define MyAppVersion "1.7.0"
 #define MyAppPublisher "FinTally"
 #define MyAppExeName "FinTally.App.exe"
 #define PublishDir "..\publish\win-x64"
