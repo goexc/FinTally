@@ -1,5 +1,6 @@
 using System.Windows;
 using FinTally.App.Helpers;
+using FinTally.App.Helpers;
 using FinTally.App.ViewModels;
 using FinTally.App.Views;
 using FinTally.Application.Services;
@@ -111,9 +112,10 @@ public sealed class MaterialPriceTrendWindowManager : IMaterialPriceTrendWindowM
 
     private void PositionNewWindow(MaterialPriceTrendWindow win)
     {
+        WindowBoundsHelper.ApplyWorkAreaSafeBounds(win, margin: 24);
         Rect workArea = SystemParameters.WorkArea;
-        double targetW = Math.Min(win.Width, Math.Max(win.MinWidth, workArea.Width - 40));
-        double targetH = Math.Min(win.Height, Math.Max(win.MinHeight, workArea.Height - 40));
+        double targetW = Math.Min(win.Width, Math.Max(320, workArea.Width - 40));
+        double targetH = Math.Min(win.Height, Math.Max(240, workArea.Height - 40));
         win.Width = targetW;
         win.Height = targetH;
 

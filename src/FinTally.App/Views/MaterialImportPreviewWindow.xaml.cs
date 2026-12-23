@@ -1,4 +1,5 @@
 using System.Windows;
+using FinTally.App.Helpers;
 using FinTally.App.ViewModels;
 using Wpf.Ui.Controls;
 
@@ -9,6 +10,7 @@ public partial class MaterialImportPreviewWindow : FluentWindow
     public MaterialImportPreviewWindow(MaterialImportPreviewViewModel viewModel)
     {
         InitializeComponent();
+        WindowBoundsHelper.ApplyWorkAreaSafeBounds(this);
         DataContext = viewModel;
     }
 

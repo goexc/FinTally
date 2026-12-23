@@ -111,6 +111,7 @@
                               ItemsSource="{Binding Items}"
                               AutoGenerateColumns="False"
                               IsReadOnly="True"
+                              CanUserSortColumns="False"
                               EnableRowVirtualization="True"
                               EnableColumnVirtualization="True"
                               VirtualizingPanel.IsVirtualizing="True"

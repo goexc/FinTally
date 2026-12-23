@@ -1,3 +1,4 @@
+using System.IO;
 using System.Threading;
 using FinTally.Domain.ValueObjects;
 using Serilog;
@@ -10,30 +11,51 @@ namespace FinTally.App.Services;
 /// </summary>
 public sealed class SingleInstanceCoordinator : IDisposable
 {
+    private const string GlobalRunningMutexName = @"Local\FinTally_AppRunning";
+
     private readonly Mutex _mutex;
+    private readonly Mutex? _globalRunningMutex;
     private readonly string _activateEventName;
     private EventWaitHandle? _activateEvent;
     private RegisteredWaitHandle? _registeredWaitHandle;
     private bool _ownsMutex;
+    private bool _ownsGlobalMutex;
     private bool _disposed;
 
     public bool IsPrimaryInstance => _ownsMutex;
 
-    private SingleInstanceCoordinator(Mutex mutex, bool ownsMutex, string activateEventName)
+    private SingleInstanceCoordinator(Mutex mutex, bool ownsMutex, Mutex? globalRunningMutex, bool ownsGlobalMutex, string activateEventName)
     {
         _mutex = mutex;
         _ownsMutex = ownsMutex;
+        _globalRunningMutex = globalRunningMutex;
+        _ownsGlobalMutex = ownsGlobalMutex;
         _activateEventName = activateEventName;
     }
 
     public static SingleInstanceCoordinator Acquire(string databasePath)
     {
-        string dbHash = TextNormalizer.ComputeSha256Hex(databasePath.ToUpperInvariant())[..16];
+        string normalizedPath = Path.GetFullPath(databasePath).ToUpperInvariant();
+        string dbHash = TextNormalizer.ComputeSha256Hex(normalizedPath)[..16];
         string mutexName = $@"Local\FinTally_SingleInstance_{dbHash}";
         string activateEventName = $@"Local\FinTally_Activate_{dbHash}";
 
         var mutex = new Mutex(initiallyOwned: true, mutexName, out bool createdNew);
-        return new SingleInstanceCoordinator(mutex, createdNew, activateEventName);
+        Mutex? globalMutex = null;
+        bool ownsGlobal = false;
+        if (createdNew)
+        {
+            try
+            {
+                globalMutex = new Mutex(initiallyOwned: true, GlobalRunningMutexName, out ownsGlobal);
+            }
+            catch
+            {
+                // 全局安装检测互斥体创建失败不影响主实例运行
+            }
+        }
+
+        return new SingleInstanceCoordinator(mutex, createdNew, globalMutex, ownsGlobal, activateEventName);
     }
 
     /// <summary>主实例注册激活信号监听，当后续重复启动触发事件时执行回调。</summary>
@@ -120,6 +142,23 @@ public sealed class SingleInstanceCoordinator : IDisposable
         catch
         {
             // 忽略事件销毁异常
+        }
+
+        try
+        {
+            if (_ownsGlobalMutex && _globalRunningMutex is not null)
+            {
+                _globalRunningMutex.ReleaseMutex();
+                _ownsGlobalMutex = false;
+            }
+        }
+        catch
+        {
+            // 忽略跨线程释放异常
+        }
+        finally
+        {
+            _globalRunningMutex?.Dispose();
         }
 
         try

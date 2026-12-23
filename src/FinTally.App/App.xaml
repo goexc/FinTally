@@ -6,6 +6,7 @@
              xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
              xmlns:vm="clr-namespace:FinTally.App.ViewModels"
              xmlns:views="clr-namespace:FinTally.App.Views"
+             xmlns:helpers="clr-namespace:FinTally.App.Helpers"
              ShutdownMode="OnExplicitShutdown">
     <Application.Resources>
         <ResourceDictionary>
@@ -15,6 +16,7 @@
             </ResourceDictionary.MergedDictionaries>
 
             <!-- 紧凑型专业财务工作台控件尺寸令牌（缩小表单控件占位，提升数据明细区域面积占比） -->
+            <helpers:TaxRatePercentConverter x:Key="TaxRatePercentConverter" />
             <sys:Double x:Key="ControlContentThemeFontSize">12.5</sys:Double>
             <sys:Double x:Key="TextControlThemeMinHeight">27</sys:Double>
             <Thickness x:Key="TextControlThemePadding">7,3,7,3</Thickness>

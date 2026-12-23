@@ -63,13 +63,13 @@ public sealed partial class AccountingCenterViewModel : ObservableObject, IRecip
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(PageInfoDisplay))] [NotifyPropertyChangedFor(nameof(CanPrevPage))] [NotifyPropertyChangedFor(nameof(CanNextPage))] private int _currentPage = 1;
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(PageInfoDisplay))] [NotifyPropertyChangedFor(nameof(CanPrevPage))] [NotifyPropertyChangedFor(nameof(CanNextPage))] private int _totalPages = 1;
 
-    [ObservableProperty] private long _totalRowCount;
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(PageInfoDisplay))] private long _totalRowCount;
     [ObservableProperty] private string _totalQtyDisplay = "0";
     [ObservableProperty] private string _totalNetDisplay = "0.00";
     [ObservableProperty] private string _totalTaxDisplay = "0.00";
     [ObservableProperty] private string _totalGrossDisplay = "0.00";
     [ObservableProperty] private string _statusMessage = "就绪：按引用单号「年度-月份」自动匹配有效价格区间，执行公斤封顶与 2 位小数价税反算";
-    [ObservableProperty] [NotifyPropertyChangedFor(nameof(IsNotBusy))] [NotifyPropertyChangedFor(nameof(IsAutoQuerySuppressed))] private bool _isBusy;
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(IsNotBusy))] [NotifyPropertyChangedFor(nameof(IsAutoQuerySuppressed))] [NotifyPropertyChangedFor(nameof(CanPrevPage))] [NotifyPropertyChangedFor(nameof(CanNextPage))] private bool _isBusy;
 
     public bool IsNotBusy => !IsBusy;
     public bool IsAutoQuerySuppressed => IsBusy || _suppressAutoQueryDepth > 0;
@@ -96,6 +96,7 @@ public sealed partial class AccountingCenterViewModel : ObservableObject, IRecip
         StatusOptions.Add(new FilterOption<CalcStatus?>(CalcStatus.MissingWeight, "异常：缺送货重量"));
         StatusOptions.Add(new FilterOption<CalcStatus?>(CalcStatus.NoValidPrice, "异常：周期无有效价"));
         StatusOptions.Add(new FilterOption<CalcStatus?>(CalcStatus.ConflictPrice, "异常：月内多价冲突"));
+        StatusOptions.Add(new FilterOption<CalcStatus?>(CalcStatus.PricingModeMismatch, "异常：计价模式不匹配"));
         SelectedStatus = StatusOptions[0];
 
         WeakReferenceMessenger.Default.Register(this);
@@ -383,9 +384,9 @@ public sealed partial class AccountingCenterViewModel : ObservableObject, IRecip
             return;
         }
 
-        if (!decimal.TryParse(EditDeliveryWeightText.Trim(), NumberStyles.Number, CultureInfo.InvariantCulture, out decimal weight) || weight < 0m)
+        if (!decimal.TryParse(EditDeliveryWeightText.Trim(), NumberStyles.AllowDecimalPoint | NumberStyles.AllowLeadingWhite | NumberStyles.AllowTrailingWhite, CultureInfo.InvariantCulture, out decimal weight) || weight <= 0m)
         {
-            MessageBox.Show("请输入有效的非负送货重量（kg）。", "输入无效", MessageBoxButton.OK, MessageBoxImage.Warning);
+            MessageBox.Show("请输入有效的正数送货重量（kg，请使用小数点而非逗号）。", "输入无效", MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
 
@@ -603,8 +604,15 @@ public sealed partial class AccountingCenterViewModel : ObservableObject, IRecip
     {
         int offset = Math.Max(0, (CurrentPage - 1) * PageSize);
         PurchaseQueryFilter filter = BuildQueryFilter(PageSize, offset);
-        IReadOnlyList<PurchaseDetailView> rows = await _accountingService.QueryDetailsAsync(filter, ct);
         PurchaseTotalsSummary totals = await _accountingService.QueryTotalsAsync(filter, ct);
+        int computedTotalPages = Math.Max(1, (int)Math.Ceiling(totals.RowCount / (double)PageSize));
+        if (CurrentPage > computedTotalPages)
+        {
+            CurrentPage = computedTotalPages;
+            filter = BuildQueryFilter(PageSize, (CurrentPage - 1) * PageSize);
+        }
+
+        IReadOnlyList<PurchaseDetailView> rows = await _accountingService.QueryDetailsAsync(filter, ct);
         ct.ThrowIfCancellationRequested();
 
         Items.Clear();
@@ -614,7 +622,7 @@ public sealed partial class AccountingCenterViewModel : ObservableObject, IRecip
         }
 
         TotalRowCount = totals.RowCount;
-        TotalPages = Math.Max(1, (int)Math.Ceiling(totals.RowCount / (double)PageSize));
+        TotalPages = computedTotalPages;
         TotalQtyDisplay = FinanceMath.FormatMetric(totals.TotalQuantity);
         TotalNetDisplay = FinanceMath.FormatAmount2(totals.TotalNetAmount);
         TotalTaxDisplay = FinanceMath.FormatAmount2(totals.TotalTaxAmount);

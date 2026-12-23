@@ -59,7 +59,7 @@
                     <CheckBox Content="按业务年月匹配" IsChecked="{Binding FilterByRefYearMonth}" VerticalAlignment="Center" Margin="5,0,0,0" />
                 </StackPanel>
 
-                <CheckBox Content="允许 ±0.01 元三项尾差通过" IsChecked="{Binding AllowCentTolerance}" VerticalAlignment="Center" Margin="0,0,10,4" />
+                <CheckBox Content="{Binding ToleranceCheckboxText}" IsChecked="{Binding AllowCentTolerance}" VerticalAlignment="Center" Margin="0,0,10,4" />
 
                 <TextBlock Text="{Binding SupplierFilePath, StringFormat=文件：{0}}"
                            FontSize="11.5"
@@ -109,13 +109,15 @@
             </Border>
         </UniformGrid>
 
-        <ItemsControl Grid.Row="4" ItemsSource="{Binding Warnings}" Margin="0,0,0,4">
-            <ItemsControl.ItemTemplate>
-                <DataTemplate>
-                    <TextBlock Text="{Binding StringFormat=⚠ {0}}" Foreground="#B45309" FontSize="11.5" TextWrapping="Wrap" Margin="0,1" />
-                </DataTemplate>
-            </ItemsControl.ItemTemplate>
-        </ItemsControl>
+        <ScrollViewer Grid.Row="4" MaxHeight="84" VerticalScrollBarVisibility="Auto" Margin="0,0,0,4">
+            <ItemsControl ItemsSource="{Binding Warnings}">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                        <TextBlock Text="{Binding StringFormat=⚠ {0}}" Foreground="#B45309" FontSize="11.5" TextWrapping="Wrap" Margin="0,1" />
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </ScrollViewer>
 
         <TabControl Grid.Row="5" SelectedIndex="{Binding SelectedTabIndex}">
             <TabItem Header="逐行明细比对视图">
@@ -146,7 +148,7 @@
                               BorderBrush="#E5E7EB"
                               RowHeight="27">
                         <DataGrid.RowStyle>
-                            <Style TargetType="DataGridRow">
+                            <Style TargetType="DataGridRow" BasedOn="{StaticResource DefaultDataGridRowStyle}">
                                 <Style.Triggers>
                                     <DataTrigger Binding="{Binding MatchStatus}" Value="{x:Static enums:ReconcileMatchStatus.Matched}">
                                         <Setter Property="Background" Value="#F0FDF4" />
@@ -157,6 +159,10 @@
                                     <DataTrigger Binding="{Binding IsDiscrepancy}" Value="True">
                                         <Setter Property="Background" Value="#FEF2F2" />
                                     </DataTrigger>
+                                    <Trigger Property="IsSelected" Value="True">
+                                        <Setter Property="Background" Value="#DBEAFE" />
+                                        <Setter Property="Foreground" Value="#1E3A8A" />
+                                    </Trigger>
                                 </Style.Triggers>
                             </Style>
                         </DataGrid.RowStyle>

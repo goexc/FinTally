@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using FinTally.App.Helpers;
 using FinTally.Application.Models;
 using FinTally.Application.Services;
 using Wpf.Ui.Controls;
@@ -22,6 +23,7 @@ public partial class ClearAllDataConfirmDialog : FluentWindow
     public ClearAllDataConfirmDialog(SystemDataStatistics stats)
     {
         InitializeComponent();
+        WindowBoundsHelper.ApplyWorkAreaSafeBounds(this);
 
         RequiredPhraseText.Text = SystemMaintenanceService.RequiredClearAllConfirmationPhrase;
 

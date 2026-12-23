@@ -1,4 +1,6 @@
 using System.Windows;
+using System.Windows.Input;
+using FinTally.App.Helpers;
 using FinTally.Application.Models;
 using Wpf.Ui.Controls;
 
@@ -11,11 +13,22 @@ public partial class ManualPriceRuleDialog : FluentWindow
     public ManualPriceRuleDialog(string itemDescription, IReadOnlyList<MaterialPriceRuleView> candidates)
     {
         InitializeComponent();
+        WindowBoundsHelper.ApplyWorkAreaSafeBounds(this);
         HeaderText.Text = itemDescription;
         RulesGrid.ItemsSource = candidates;
         if (candidates.Count > 0)
         {
             RulesGrid.SelectedIndex = 0;
+        }
+    }
+
+    private void RulesGrid_MouseDoubleClick(object sender, MouseButtonEventArgs e)
+    {
+        if (RulesGrid.SelectedItem is MaterialPriceRuleView rule)
+        {
+            SelectedRule = rule;
+            DialogResult = true;
+            Close();
         }
     }
 

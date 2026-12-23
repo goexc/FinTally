@@ -98,28 +98,36 @@
                 </Border>
             </UniformGrid>
 
-            <ItemsControl Grid.Row="3" ItemsSource="{Binding Warnings}" Margin="0,0,0,4">
-                <ItemsControl.ItemTemplate>
-                    <DataTemplate>
-                        <TextBlock Text="{Binding StringFormat=⚠ {0}}" Foreground="#B45309" FontSize="11.5" TextWrapping="Wrap" Margin="0,1" />
-                    </DataTemplate>
-                </ItemsControl.ItemTemplate>
-            </ItemsControl>
+            <ScrollViewer Grid.Row="3" MaxHeight="84" VerticalScrollBarVisibility="Auto" Margin="0,0,0,4">
+                <ItemsControl ItemsSource="{Binding Warnings}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <TextBlock Text="{Binding StringFormat=⚠ {0}}" Foreground="#B45309" FontSize="11.5" TextWrapping="Wrap" Margin="0,1" />
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </ScrollViewer>
 
             <DataGrid Grid.Row="4"
                       ItemsSource="{Binding Rows}"
                       AutoGenerateColumns="False"
+                      CanUserAddRows="False"
+                      CanUserDeleteRows="False"
                       HeadersVisibility="Column"
                       GridLinesVisibility="Horizontal"
                       BorderBrush="#E5E7EB"
                       EnableRowVirtualization="True"
                       RowHeight="28">
                 <DataGrid.RowStyle>
-                    <Style TargetType="DataGridRow">
+                    <Style TargetType="DataGridRow" BasedOn="{StaticResource DefaultDataGridRowStyle}">
                         <Style.Triggers>
                             <DataTrigger Binding="{Binding HasRemarkWarning}" Value="True">
                                 <Setter Property="Background" Value="#FFFBEB" />
                             </DataTrigger>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter Property="Background" Value="#DBEAFE" />
+                                <Setter Property="Foreground" Value="#1E3A8A" />
+                            </Trigger>
                         </Style.Triggers>
                     </Style>
                 </DataGrid.RowStyle>
@@ -175,7 +183,7 @@
                 </StackPanel>
 
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-                    <ui:Button Content="取消" Click="CancelButton_Click" Margin="0,0,8,0" />
+                    <ui:Button Content="取消" IsCancel="True" Click="CancelButton_Click" Margin="0,0,8,0" />
                     <ui:Button Content="确认提交入库（单事务原子写入）"
                                Appearance="Primary"
                                IsEnabled="{Binding CanCommit}"

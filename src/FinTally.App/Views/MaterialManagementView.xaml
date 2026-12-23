@@ -83,13 +83,16 @@
                             <ComboBox Width="128" ItemsSource="{Binding PricingModeOptions}" SelectedItem="{Binding EditPricingMode}" DisplayMemberPath="DisplayName" Margin="0,0,5,4" />
 
                             <TextBlock Text="图重:" FontSize="12" VerticalAlignment="Center" Foreground="#1E3A8A" Margin="0,0,2,4" />
-                            <TextBox Width="48" Text="{Binding EditDrawingWeightText, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,5,4" />
+                            <TextBox Width="68" Text="{Binding EditDrawingWeightText, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,5,4" />
 
                             <TextBlock Text="单价:" FontSize="12" VerticalAlignment="Center" Foreground="#1E3A8A" Margin="0,0,2,4" />
-                            <TextBox Width="56" Text="{Binding EditUnitPriceText, UpdateSourceTrigger=PropertyChanged}" ToolTip="批准单价（留空表示待批价格）" Margin="0,0,5,4" />
+                            <TextBox Width="74" Text="{Binding EditUnitPriceText, UpdateSourceTrigger=PropertyChanged}" ToolTip="批准单价（留空表示待批价格）" Margin="0,0,5,4" />
 
                             <TextBlock Text="税率:" FontSize="12" VerticalAlignment="Center" Foreground="#1E3A8A" Margin="0,0,2,4" />
-                            <TextBox Width="42" Text="{Binding EditTaxRateText, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,5,4" />
+                            <TextBox Width="58" Text="{Binding EditTaxRateText, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,5,4" />
+
+                            <TextBlock Text="备注:" FontSize="12" VerticalAlignment="Center" Foreground="#1E3A8A" Margin="0,0,2,4" />
+                            <TextBox Width="110" Text="{Binding EditPriceRemark, UpdateSourceTrigger=PropertyChanged}" ToolTip="价格备注" Margin="0,0,5,4" />
 
                             <TextBlock Text="区间:" FontSize="12" VerticalAlignment="Center" Foreground="#1E3A8A" Margin="0,0,2,4" />
                             <DatePicker Width="128" SelectedDate="{Binding EditEffFrom}" Margin="0,0,2,4" />
@@ -133,7 +136,7 @@
                             <DataGridTextColumn Header="计价方式" Binding="{Binding PricingModeDisplay}" Width="110" />
                             <DataGridTextColumn Header="图纸重量(kg)" Binding="{Binding DrawingWeight, StringFormat=0.##}" Width="102" HeaderStyle="{StaticResource MetricWeightHeaderStyle}" CellStyle="{StaticResource MetricWeightCellStyle}" ElementStyle="{StaticResource MetricWeightTextStyle}" />
                             <DataGridTextColumn Header="批准含税价" Binding="{Binding UnitPrice, StringFormat=0.##}" Width="90" HeaderStyle="{StaticResource MetricBasePriceHeaderStyle}" CellStyle="{StaticResource MetricBasePriceCellStyle}" ElementStyle="{StaticResource MetricBasePriceTextStyle}" />
-                            <DataGridTextColumn Header="税率" Binding="{Binding TaxRate, StringFormat=P0}" Width="60" HeaderStyle="{StaticResource MetricTaxRateHeaderStyle}" CellStyle="{StaticResource MetricTaxRateCellStyle}" ElementStyle="{StaticResource MetricTaxRateTextStyle}" />
+                            <DataGridTextColumn Header="税率" Binding="{Binding TaxRate, Converter={StaticResource TaxRatePercentConverter}}" Width="64" HeaderStyle="{StaticResource MetricTaxRateHeaderStyle}" CellStyle="{StaticResource MetricTaxRateCellStyle}" ElementStyle="{StaticResource MetricTaxRateTextStyle}" />
                             <DataGridTextColumn Header="起始日期" Binding="{Binding EffectiveFrom, StringFormat=yyyy-MM-dd}" Width="92" />
                             <DataGridTextColumn Header="终止日期" Binding="{Binding EffectiveTo, StringFormat=yyyy-MM-dd}" Width="92" />
                             <DataGridCheckBoxColumn Header="作废" Binding="{Binding IsVoided}" Width="50" />

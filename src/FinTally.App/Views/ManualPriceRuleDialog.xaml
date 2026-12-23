@@ -38,6 +38,7 @@
                       AutoGenerateColumns="False"
                       IsReadOnly="True"
                       SelectionMode="Single"
+                      MouseDoubleClick="RulesGrid_MouseDoubleClick"
                       HeadersVisibility="Column"
                       GridLinesVisibility="Horizontal"
                       BorderBrush="#E5E7EB"
@@ -49,14 +50,14 @@
                     <DataGridTextColumn Header="计价方式" Binding="{Binding PricingModeDisplay}" Width="115" />
                     <DataGridTextColumn Header="图纸重量" Binding="{Binding DrawingWeight, StringFormat=0.##}" Width="80" HeaderStyle="{StaticResource MetricWeightHeaderStyle}" CellStyle="{StaticResource MetricWeightCellStyle}" ElementStyle="{StaticResource MetricWeightTextStyle}" />
                     <DataGridTextColumn Header="批准单价" Binding="{Binding UnitPrice, StringFormat=0.##}" Width="85" HeaderStyle="{StaticResource MetricBasePriceHeaderStyle}" CellStyle="{StaticResource MetricBasePriceCellStyle}" ElementStyle="{StaticResource MetricBasePriceTextStyle}" />
-                    <DataGridTextColumn Header="税率" Binding="{Binding TaxRate, StringFormat=P0}" Width="60" HeaderStyle="{StaticResource MetricTaxRateHeaderStyle}" CellStyle="{StaticResource MetricTaxRateCellStyle}" ElementStyle="{StaticResource MetricTaxRateTextStyle}" />
+                    <DataGridTextColumn Header="税率" Binding="{Binding TaxRate, Converter={StaticResource TaxRatePercentConverter}}" Width="64" HeaderStyle="{StaticResource MetricTaxRateHeaderStyle}" CellStyle="{StaticResource MetricTaxRateCellStyle}" ElementStyle="{StaticResource MetricTaxRateTextStyle}" />
                     <DataGridTextColumn Header="备注" Binding="{Binding PriceRemark}" Width="*" />
                 </DataGrid.Columns>
             </DataGrid>
 
             <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,8,0,0">
-                <ui:Button Content="取消" Click="Cancel_Click" Margin="0,0,8,0" />
-                <ui:Button Content="采用选中规则核算" Appearance="Primary" Click="Confirm_Click" />
+                <ui:Button Content="取消" IsCancel="True" Click="Cancel_Click" Margin="0,0,8,0" />
+                <ui:Button Content="采用选中规则核算" IsDefault="True" Appearance="Primary" Click="Confirm_Click" />
             </StackPanel>
         </Grid>
     </Grid>

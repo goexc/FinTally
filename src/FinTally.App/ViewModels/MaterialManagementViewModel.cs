@@ -380,18 +380,18 @@ public sealed partial class MaterialManagementViewModel : ObservableObject, IRec
             return;
         }
 
-        if (!decimal.TryParse(EditDrawingWeightText.Trim(), NumberStyles.Number, CultureInfo.InvariantCulture, out decimal drawW) || drawW < 0m)
+        if (!decimal.TryParse(EditDrawingWeightText.Trim(), NumberStyles.AllowDecimalPoint | NumberStyles.AllowLeadingWhite | NumberStyles.AllowTrailingWhite, CultureInfo.InvariantCulture, out decimal drawW) || drawW < 0m)
         {
-            MessageBox.Show("请输入有效的非负图纸重量（kg）。", "校验失败", MessageBoxButton.OK, MessageBoxImage.Warning);
+            MessageBox.Show("请输入有效的非负图纸重量（kg，请使用小数点而非逗号）。", "校验失败", MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
 
         decimal? unitPrice = null;
         if (!string.IsNullOrWhiteSpace(EditUnitPriceText))
         {
-            if (!decimal.TryParse(EditUnitPriceText.Trim(), NumberStyles.Number, CultureInfo.InvariantCulture, out decimal parsedP) || parsedP < 0m)
+            if (!decimal.TryParse(EditUnitPriceText.Trim(), NumberStyles.AllowDecimalPoint | NumberStyles.AllowLeadingWhite | NumberStyles.AllowTrailingWhite, CultureInfo.InvariantCulture, out decimal parsedP) || parsedP < 0m)
             {
-                MessageBox.Show("批准含税单价格式无效。", "校验失败", MessageBoxButton.OK, MessageBoxImage.Warning);
+                MessageBox.Show("批准含税单价格式无效（请使用小数点而非逗号）。", "校验失败", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }
 

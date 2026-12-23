@@ -238,13 +238,13 @@ public sealed partial class PurchaseManagementViewModel : ObservableObject, IRec
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(PageInfoDisplay))] [NotifyPropertyChangedFor(nameof(CanPrevPage))] [NotifyPropertyChangedFor(nameof(CanNextPage))] private int _currentPage = 1;
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(PageInfoDisplay))] [NotifyPropertyChangedFor(nameof(CanPrevPage))] [NotifyPropertyChangedFor(nameof(CanNextPage))] private int _totalPages = 1;
 
-    [ObservableProperty] private long _totalRowCount;
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(PageInfoDisplay))] private long _totalRowCount;
     [ObservableProperty] private string _totalQtyDisplay = "0";
     [ObservableProperty] private string _totalNetDisplay = "0.00";
     [ObservableProperty] private string _totalTaxDisplay = "0.00";
     [ObservableProperty] private string _totalGrossDisplay = "0.00";
     [ObservableProperty] private string _statusMessage = "就绪：支持导入第三方采购开单 (.xlsx) 及导出标准采购开单";
-    [ObservableProperty] [NotifyPropertyChangedFor(nameof(IsNotBusy))] [NotifyPropertyChangedFor(nameof(IsAutoQuerySuppressed))] private bool _isBusy;
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(IsNotBusy))] [NotifyPropertyChangedFor(nameof(IsAutoQuerySuppressed))] [NotifyPropertyChangedFor(nameof(CanPrevPage))] [NotifyPropertyChangedFor(nameof(CanNextPage))] private bool _isBusy;
 
     public bool IsNotBusy => !IsBusy;
     public bool IsAutoQuerySuppressed => IsBusy || _suppressAutoQueryDepth > 0;
@@ -568,7 +568,8 @@ public sealed partial class PurchaseManagementViewModel : ObservableObject, IRec
 
             StatusMessage = $"已成功撤销{kindLabel}批次 {SelectedBatchForRevert.BatchNo}（删除 {deleted} 条记录）。";
             await RefreshFilterOptionsAsync();
-            await QueryInternalAsync();
+            await QueryInternalAsync(updateStatus: false);
+            WeakReferenceMessenger.Default.Send(new MaterialPriceRulesChangedMessage());
         }
         catch (Exception ex)
         {
@@ -636,12 +637,19 @@ public sealed partial class PurchaseManagementViewModel : ObservableObject, IRec
         }
     }
 
-    private async Task QueryInternalAsync(CancellationToken ct = default)
+    private async Task QueryInternalAsync(CancellationToken ct = default, bool updateStatus = true)
     {
         int offset = Math.Max(0, (CurrentPage - 1) * PageSize);
         PurchaseQueryFilter filter = BuildCurrentFilter(limit: PageSize, offset: offset);
-        IReadOnlyList<PurchaseDetailView> rows = await _queryExportService.QueryDetailsAsync(filter, ct);
         PurchaseTotalsSummary totals = await _queryExportService.QueryTotalsAsync(filter, ct);
+        int computedTotalPages = Math.Max(1, (int)Math.Ceiling(totals.RowCount / (double)PageSize));
+        if (CurrentPage > computedTotalPages)
+        {
+            CurrentPage = computedTotalPages;
+            filter = BuildCurrentFilter(limit: PageSize, offset: (CurrentPage - 1) * PageSize);
+        }
+
+        IReadOnlyList<PurchaseDetailView> rows = await _queryExportService.QueryDetailsAsync(filter, ct);
         ct.ThrowIfCancellationRequested();
 
         Items.Clear();
@@ -651,12 +659,15 @@ public sealed partial class PurchaseManagementViewModel : ObservableObject, IRec
         }
 
         TotalRowCount = totals.RowCount;
-        TotalPages = Math.Max(1, (int)Math.Ceiling(totals.RowCount / (double)PageSize));
+        TotalPages = computedTotalPages;
         TotalQtyDisplay = FinanceMath.FormatMetric(totals.TotalQuantity);
         TotalNetDisplay = FinanceMath.FormatAmount2(totals.TotalNetAmount);
         TotalTaxDisplay = FinanceMath.FormatAmount2(totals.TotalTaxAmount);
         TotalGrossDisplay = FinanceMath.FormatAmount2(totals.TotalGrossAmount);
-        StatusMessage = $"查询完成：命中 {totals.RowCount} 行（当前第 {CurrentPage}/{TotalPages} 页，本页展示 {rows.Count} 行）";
+        if (updateStatus)
+        {
+            StatusMessage = $"查询完成：命中 {totals.RowCount} 行（当前第 {CurrentPage}/{TotalPages} 页，本页展示 {rows.Count} 行）";
+        }
     }
 
     private void NotifyPaginationChanged()

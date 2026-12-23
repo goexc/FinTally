@@ -59,8 +59,8 @@ public partial class App : System.Windows.Application
             storageLocation = PromptInitialStorageLocation(storageLocation);
         }
 
-        // 若用户配置的自定义数据目录（如移动盘/非系统盘）当前不可用，启动前强提示，防止误在回退目录新开空账
-        if (!startInTray && storageLocation.ConfiguredCustomRootUnavailable)
+        // 若用户配置的自定义数据目录（如移动盘/非系统盘）当前不可用，即使 --tray 启动也必须强提示，防止静默在回退目录新开空账
+        if (storageLocation.ConfiguredCustomRootUnavailable)
         {
             MessageBoxResult continueChoice = MessageBox.Show(
                 $"{storageLocation.BootstrapNotice}\n\n为防止误在默认目录中写入新账套数据，建议先点击「否」退出程序，待连接原磁盘后再重新启动。\n\n是否仍要暂时进入系统检查配置？",

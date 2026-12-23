@@ -74,6 +74,8 @@ public sealed partial class ReconciliationWorkbenchViewModel : ObservableObject,
     private readonly ISettingsRepository _settingsRepository;
     private readonly IExportedFileOpener _fileOpener;
 
+    private CancellationTokenSource? _historyCts;
+    private decimal _configuredTolerance;
     private ReconciliationRunOutcome? _currentOutcome;
     private List<ReconcileLineDisplayRow> _allLineRows = [];
 
@@ -90,6 +92,7 @@ public sealed partial class ReconciliationWorkbenchViewModel : ObservableObject,
     [ObservableProperty] private bool _filterByRefYearMonth;
     [ObservableProperty] private string _supplierFilePath = string.Empty;
     [ObservableProperty] private bool _allowCentTolerance;
+    [ObservableProperty] private string _toleranceCheckboxText = "允许 ±0.01 元三项尾差通过";
     [ObservableProperty] private bool _onlyShowDiscrepancies;
     [ObservableProperty] private string _specFilterKeyword = string.Empty;
     [ObservableProperty] private int _selectedTabIndex;
@@ -189,7 +192,15 @@ public sealed partial class ReconciliationWorkbenchViewModel : ObservableObject,
             string? tolStr = await _settingsRepository.GetAsync("tolerance_amount_scaled4");
             if (long.TryParse(tolStr, out long tolScaled) && tolScaled > 0)
             {
+                _configuredTolerance = FinanceMath.RoundAmount(FinanceMath.FromScaled4(tolScaled));
                 AllowCentTolerance = true;
+                ToleranceCheckboxText = $"允许 ±{FinanceMath.FormatAmount2(_configuredTolerance)} 元三项尾差通过";
+            }
+            else
+            {
+                _configuredTolerance = 0m;
+                AllowCentTolerance = false;
+                ToleranceCheckboxText = "允许 ±0.01 元三项尾差通过";
             }
 
             long? prevSupId = SelectedSupplier?.Value;
@@ -268,7 +279,8 @@ public sealed partial class ReconciliationWorkbenchViewModel : ObservableObject,
         IsBusy = true;
         try
         {
-            decimal tolerance = AllowCentTolerance ? 0.01m : 0m;
+            decimal activeTolerance = _configuredTolerance > 0m ? _configuredTolerance : 0.01m;
+            decimal tolerance = AllowCentTolerance ? activeTolerance : 0m;
             var req = new ReconciliationRunRequest(
                 SupplierId: SelectedSupplier.Value,
                 DateFrom: DateOnly.FromDateTime(DateFrom.Value),
@@ -332,6 +344,7 @@ public sealed partial class ReconciliationWorkbenchViewModel : ObservableObject,
             CanConfirmLock = false;
             StatusMessage = $"已确认核销：锁定匹配明细 {locked} 行，自动回写单据发票号 {invoices} 张。";
             await RefreshHistoryAsync();
+            WeakReferenceMessenger.Default.Send(new MaterialPriceRulesChangedMessage());
         }
         catch (Exception ex)
         {
@@ -388,6 +401,7 @@ public sealed partial class ReconciliationWorkbenchViewModel : ObservableObject,
             UnconfirmReason = string.Empty;
             StatusMessage = $"已反核销会话 {SelectedHistorySession.SessionNo}，解锁 {unlocked} 行明细。";
             await RefreshHistoryAsync();
+            WeakReferenceMessenger.Default.Send(new MaterialPriceRulesChangedMessage());
         }
         catch (Exception ex)
         {
@@ -456,11 +470,35 @@ public sealed partial class ReconciliationWorkbenchViewModel : ObservableObject,
 
     private async Task LoadHistoryItemsAsync(long sessionId)
     {
-        IReadOnlyList<ReconciliationItemHistoryView> items = await _reconciliationService.GetSessionItemsAsync(sessionId);
-        HistorySessionItems.Clear();
-        foreach (ReconciliationItemHistoryView item in items)
+        CancellationTokenSource? prev = _historyCts;
+        var cts = new CancellationTokenSource();
+        _historyCts = cts;
+        prev?.Cancel();
+        try
         {
-            HistorySessionItems.Add(item);
+            IReadOnlyList<ReconciliationItemHistoryView> items = await _reconciliationService.GetSessionItemsAsync(sessionId, cts.Token);
+            if (!ReferenceEquals(_historyCts, cts) || cts.IsCancellationRequested)
+            {
+                return;
+            }
+
+            HistorySessionItems.Clear();
+            foreach (ReconciliationItemHistoryView item in items)
+            {
+                HistorySessionItems.Add(item);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // 快速切换历史会话时忽略已过期请求
+        }
+        finally
+        {
+            if (ReferenceEquals(_historyCts, cts))
+            {
+                _historyCts = null;
+            }
+            cts.Dispose();
         }
     }
 

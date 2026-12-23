@@ -130,6 +130,7 @@
                   SelectedItem="{Binding SelectedItem}"
                   AutoGenerateColumns="False"
                   IsReadOnly="True"
+                  CanUserSortColumns="False"
                   EnableRowVirtualization="True"
                   EnableColumnVirtualization="True"
                   VirtualizingPanel.IsVirtualizing="True"
@@ -139,12 +140,15 @@
                   BorderBrush="#E5E7EB"
                   RowHeight="27">
             <DataGrid.RowStyle>
-                <Style TargetType="DataGridRow">
+                <Style TargetType="DataGridRow" BasedOn="{StaticResource DefaultDataGridRowStyle}">
                     <Style.Triggers>
                         <DataTrigger Binding="{Binding CalcStatus}" Value="{x:Static enums:CalcStatus.MissingMaterial}">
                             <Setter Property="Background" Value="#FEF2F2" />
                         </DataTrigger>
                         <DataTrigger Binding="{Binding CalcStatus}" Value="{x:Static enums:CalcStatus.NoValidPrice}">
+                            <Setter Property="Background" Value="#FEF2F2" />
+                        </DataTrigger>
+                        <DataTrigger Binding="{Binding CalcStatus}" Value="{x:Static enums:CalcStatus.PricingModeMismatch}">
                             <Setter Property="Background" Value="#FEF2F2" />
                         </DataTrigger>
                         <DataTrigger Binding="{Binding CalcStatus}" Value="{x:Static enums:CalcStatus.ConflictPrice}">
@@ -159,6 +163,10 @@
                         <DataTrigger Binding="{Binding IsOverweightCapped}" Value="True">
                             <Setter Property="Foreground" Value="#9A3412" />
                         </DataTrigger>
+                        <Trigger Property="IsSelected" Value="True">
+                            <Setter Property="Background" Value="#DBEAFE" />
+                            <Setter Property="Foreground" Value="#1E3A8A" />
+                        </Trigger>
                     </Style.Triggers>
                 </Style>
             </DataGrid.RowStyle>
@@ -181,7 +189,7 @@
                 <DataGridTextColumn Header="公斤/固定价" Binding="{Binding AppliedUnitPrice, StringFormat=0.##}" Width="94" HeaderStyle="{StaticResource MetricBasePriceHeaderStyle}" CellStyle="{StaticResource MetricBasePriceCellStyle}" ElementStyle="{StaticResource MetricBasePriceTextStyle}" />
                 <DataGridTextColumn Header="含税单价(2位)" Binding="{Binding ComputedUnitPriceExact}" Width="110" HeaderStyle="{StaticResource MetricUnitPriceHeaderStyle}" CellStyle="{StaticResource MetricUnitPriceCellStyle}" ElementStyle="{StaticResource MetricUnitPriceTextStyle}" />
                 <DataGridTextColumn Header="金额(非税)" Binding="{Binding NetAmount, StringFormat=F2}" Width="100" HeaderStyle="{StaticResource MetricNetAmountHeaderStyle}" CellStyle="{StaticResource MetricNetAmountCellStyle}" ElementStyle="{StaticResource MetricNetAmountTextStyle}" />
-                <DataGridTextColumn Header="税率" Binding="{Binding AppliedTaxRate, StringFormat=P0}" Width="56" HeaderStyle="{StaticResource MetricTaxRateHeaderStyle}" CellStyle="{StaticResource MetricTaxRateCellStyle}" ElementStyle="{StaticResource MetricTaxRateTextStyle}" />
+                <DataGridTextColumn Header="税率" Binding="{Binding AppliedTaxRate, Converter={StaticResource TaxRatePercentConverter}}" Width="60" HeaderStyle="{StaticResource MetricTaxRateHeaderStyle}" CellStyle="{StaticResource MetricTaxRateCellStyle}" ElementStyle="{StaticResource MetricTaxRateTextStyle}" />
                 <DataGridTextColumn Header="税额" Binding="{Binding TaxAmount, StringFormat=F2}" Width="90" HeaderStyle="{StaticResource MetricTaxAmountHeaderStyle}" CellStyle="{StaticResource MetricTaxAmountCellStyle}" ElementStyle="{StaticResource MetricTaxAmountTextStyle}" />
                 <DataGridTextColumn Header="价税合计" Binding="{Binding GrossAmount, StringFormat=F2}" Width="100" HeaderStyle="{StaticResource MetricGrossAmountHeaderStyle}" CellStyle="{StaticResource MetricGrossAmountCellStyle}" ElementStyle="{StaticResource MetricGrossAmountTextStyle}" />
                 <DataGridTextColumn Header="核算状态" Binding="{Binding CalcStatusDisplay}" Width="105" />

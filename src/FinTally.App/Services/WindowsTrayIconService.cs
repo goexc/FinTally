@@ -241,7 +241,8 @@ public sealed class WindowsTrayIconService : IDisposable
         {
             if (wParam != IntPtr.Zero)
             {
-                _dispatcher.BeginInvoke(() => SessionEndingExitRequested?.Invoke());
+                // Restart Manager / 系统注销要求返回前同步完成清理标记，避免 BeginInvoke 竞态被强杀
+                SessionEndingExitRequested?.Invoke();
             }
             handled = true;
             return IntPtr.Zero;
