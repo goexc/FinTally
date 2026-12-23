@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using ClosedXML.Excel;
+using Dapper;
 using FinTally.Application.Models;
 using FinTally.Application.Services;
 using FinTally.Domain.Engines;
@@ -91,7 +92,7 @@ public sealed class AuditRemediationIntegrationTests : IDisposable
     public async Task P1_1_MaterialRuleEdit_Void_Delete_SmartPendingPriceUpsert_AndMaterialBatchRevert()
     {
         await _initializer.InitializeAsync();
-        await _supplierService.CreateSupplierAsync("诸城市盛祥机械有限公司");
+        await _supplierService.CreateSupplierAsync("示例乙机械有限公司");
 
         // 1. 首次导入：1 条待批价格（UnitPrice = null）+ 1 条已定价规则
         string matFile1 = Path.Combine(_tempDir, "mat_pending_v1.xlsx");
@@ -101,8 +102,8 @@ public sealed class AuditRemediationIntegrationTests : IDisposable
             string[] h = ["供应商", "货品名称", "规格型号", "图纸重量/kg", "批准价格元/kg", "起始日期", "终止日期", "税率"];
             for (int c = 0; c < h.Length; c++) ws.Cell(1, c + 1).Value = h[c];
 
-            ws.Cell(2, 1).Value = "诸城市盛祥机械有限公司"; ws.Cell(2, 2).Value = "待批支架"; ws.Cell(2, 3).Value = "PEND-001"; ws.Cell(2, 4).Value = 2.0m; ws.Cell(2, 5).Value = ""; ws.Cell(2, 6).Value = "2026/01/01"; ws.Cell(2, 7).Value = "2026/12/31"; ws.Cell(2, 8).Value = "13%";
-            ws.Cell(3, 1).Value = "诸城市盛祥机械有限公司"; ws.Cell(3, 2).Value = "可删支架"; ws.Cell(3, 3).Value = "DEL-001"; ws.Cell(3, 4).Value = 1.5m; ws.Cell(3, 5).Value = 10.0m; ws.Cell(3, 6).Value = "2026/01/01"; ws.Cell(3, 7).Value = "2026/06/30"; ws.Cell(3, 8).Value = "13%";
+            ws.Cell(2, 1).Value = "示例乙机械有限公司"; ws.Cell(2, 2).Value = "待批支架"; ws.Cell(2, 3).Value = "PEND-001"; ws.Cell(2, 4).Value = 2.0m; ws.Cell(2, 5).Value = ""; ws.Cell(2, 6).Value = "2026/01/01"; ws.Cell(2, 7).Value = "2026/12/31"; ws.Cell(2, 8).Value = "13%";
+            ws.Cell(3, 1).Value = "示例乙机械有限公司"; ws.Cell(3, 2).Value = "可删支架"; ws.Cell(3, 3).Value = "DEL-001"; ws.Cell(3, 4).Value = 1.5m; ws.Cell(3, 5).Value = 10.0m; ws.Cell(3, 6).Value = "2026/01/01"; ws.Cell(3, 7).Value = "2026/06/30"; ws.Cell(3, 8).Value = "13%";
             wb.SaveAs(matFile1);
         }
 
@@ -118,8 +119,8 @@ public sealed class AuditRemediationIntegrationTests : IDisposable
             string[] h = ["供应商", "货品名称", "规格型号", "图纸重量/kg", "批准价格元/kg", "起始日期", "终止日期", "税率"];
             for (int c = 0; c < h.Length; c++) ws.Cell(1, c + 1).Value = h[c];
 
-            ws.Cell(2, 1).Value = "诸城市盛祥机械有限公司"; ws.Cell(2, 2).Value = "待批支架"; ws.Cell(2, 3).Value = "PEND-001"; ws.Cell(2, 4).Value = 2.0m; ws.Cell(2, 5).Value = 12.50m; ws.Cell(2, 6).Value = "2026/01/01"; ws.Cell(2, 7).Value = "2026/12/31"; ws.Cell(2, 8).Value = "13%";
-            ws.Cell(3, 1).Value = "诸城市盛祥机械有限公司"; ws.Cell(3, 2).Value = "可删支架"; ws.Cell(3, 3).Value = "DEL-001"; ws.Cell(3, 4).Value = 1.5m; ws.Cell(3, 5).Value = 11.0m; ws.Cell(3, 6).Value = "2026/07/01"; ws.Cell(3, 7).Value = "2026/12/31"; ws.Cell(3, 8).Value = "13%";
+            ws.Cell(2, 1).Value = "示例乙机械有限公司"; ws.Cell(2, 2).Value = "待批支架"; ws.Cell(2, 3).Value = "PEND-001"; ws.Cell(2, 4).Value = 2.0m; ws.Cell(2, 5).Value = 12.50m; ws.Cell(2, 6).Value = "2026/01/01"; ws.Cell(2, 7).Value = "2026/12/31"; ws.Cell(2, 8).Value = "13%";
+            ws.Cell(3, 1).Value = "示例乙机械有限公司"; ws.Cell(3, 2).Value = "可删支架"; ws.Cell(3, 3).Value = "DEL-001"; ws.Cell(3, 4).Value = 1.5m; ws.Cell(3, 5).Value = 11.0m; ws.Cell(3, 6).Value = "2026/07/01"; ws.Cell(3, 7).Value = "2026/12/31"; ws.Cell(3, 8).Value = "13%";
             wb.SaveAs(matFile2);
         }
 
@@ -175,9 +176,9 @@ public sealed class AuditRemediationIntegrationTests : IDisposable
     public async Task P1_2_SupplierMerge_MigratesDataAndAliases_AndBlocksWhenPriceIntervalsOverlap()
     {
         await _initializer.InitializeAsync();
-        Supplier supFull = await _supplierService.CreateSupplierAsync("诸城市吉昶机械有限公司");
-        Supplier supShort = await _supplierService.CreateSupplierAsync("吉昶机械");
-        Supplier supConflict = await _supplierService.CreateSupplierAsync("吉昶冲突厂");
+        Supplier supFull = await _supplierService.CreateSupplierAsync("示例丙机械有限公司");
+        Supplier supShort = await _supplierService.CreateSupplierAsync("示例丙机械");
+        Supplier supConflict = await _supplierService.CreateSupplierAsync("示例丙冲突厂");
 
         // 给 supFull 和 supShort 分别录入不重叠的价格区间
         long matId = (await _materialRepo.GetOrCreateAsync("M-SPEC-1", "测试件", "件")).Id;
@@ -195,7 +196,7 @@ public sealed class AuditRemediationIntegrationTests : IDisposable
         // 2. 无重叠时合并成功：原简称自动转为目标供应商的别名，全部价格规则迁移到目标供应商，源供应商删除
         await _supplierService.MergeSuppliersAsync(supShort.Id, supFull.Id);
 
-        Supplier? resolvedByShort = await _supplierRepo.FindByNameOrAliasAsync("吉昶机械");
+        Supplier? resolvedByShort = await _supplierRepo.FindByNameOrAliasAsync("示例丙机械");
         Assert.NotNull(resolvedByShort);
         Assert.Equal(supFull.Id, resolvedByShort!.Id);
 
@@ -253,7 +254,7 @@ public sealed class AuditRemediationIntegrationTests : IDisposable
     public async Task P1_7_EmptySpecMaterial_SlashChineseSuffixStrip_AndSplitWarehouseDisambiguation()
     {
         await _initializer.InitializeAsync();
-        await _supplierService.CreateSupplierAsync("诸城市盛祥机械有限公司");
+        await _supplierService.CreateSupplierAsync("示例乙机械有限公司");
 
         // 1. 导入含空规格物料（「硅胶圈（WX）」）+ 含「/一次性结算」后缀规格的物料表
         string matPath = Path.Combine(_tempDir, "mat_p1_7.xlsx");
@@ -264,9 +265,9 @@ public sealed class AuditRemediationIntegrationTests : IDisposable
             for (int c = 0; c < h.Length; c++) ws.Cell(1, c + 1).Value = h[c];
 
             // 空规格物料（按件固定）
-            ws.Cell(2, 1).Value = "诸城市盛祥机械有限公司"; ws.Cell(2, 2).Value = "硅胶圈（WX）"; ws.Cell(2, 3).Value = ""; ws.Cell(2, 4).Value = 0m; ws.Cell(2, 5).Value = 5.0m; ws.Cell(2, 6).Value = "2026/01/01"; ws.Cell(2, 7).Value = "2026/12/31"; ws.Cell(2, 8).Value = "13%"; ws.Cell(2, 9).Value = "按件固定";
+            ws.Cell(2, 1).Value = "示例乙机械有限公司"; ws.Cell(2, 2).Value = "硅胶圈（WX）"; ws.Cell(2, 3).Value = ""; ws.Cell(2, 4).Value = 0m; ws.Cell(2, 5).Value = 5.0m; ws.Cell(2, 6).Value = "2026/01/01"; ws.Cell(2, 7).Value = "2026/12/31"; ws.Cell(2, 8).Value = "13%"; ws.Cell(2, 9).Value = "按件固定";
             // 含 /一次性结算 后缀的物料
-            ws.Cell(3, 1).Value = "诸城市盛祥机械有限公司"; ws.Cell(3, 2).Value = "支架焊合"; ws.Cell(3, 3).Value = "GMV1401220061/一次性结算"; ws.Cell(3, 4).Value = 2.0m; ws.Cell(3, 5).Value = 10.0m; ws.Cell(3, 6).Value = "2026/01/01"; ws.Cell(3, 7).Value = "2026/12/31"; ws.Cell(3, 8).Value = "13%"; ws.Cell(3, 9).Value = "公斤封顶";
+            ws.Cell(3, 1).Value = "示例乙机械有限公司"; ws.Cell(3, 2).Value = "支架焊合"; ws.Cell(3, 3).Value = "GMV1401220061/一次性结算"; ws.Cell(3, 4).Value = 2.0m; ws.Cell(3, 5).Value = 10.0m; ws.Cell(3, 6).Value = "2026/01/01"; ws.Cell(3, 7).Value = "2026/12/31"; ws.Cell(3, 8).Value = "13%"; ws.Cell(3, 9).Value = "公斤封顶";
             wb.SaveAs(matPath);
         }
 
@@ -285,7 +286,7 @@ public sealed class AuditRemediationIntegrationTests : IDisposable
             ws.Cell(2, 7).Value = "日期"; ws.Cell(2, 8).Value = "2026-12-10";
             ws.Cell(2, 9).Value = "单号"; ws.Cell(2, 10).Value = "PK-2026-12-00701";
             ws.Cell(4, 1).Value = "单据类型"; ws.Cell(4, 2).Value = "采购入库";
-            ws.Cell(4, 3).Value = "供应商"; ws.Cell(4, 4).Value = "诸城市盛祥机械有限公司";
+            ws.Cell(4, 3).Value = "供应商"; ws.Cell(4, 4).Value = "示例乙机械有限公司";
             string[] headers = ["仓库名称", "货品名称", "规格", "单位", "数量", "引用单号", "送货重量"];
             for (int c = 0; c < headers.Length; c++) ws.Cell(6, c + 1).Value = headers[c];
 
@@ -317,7 +318,7 @@ public sealed class AuditRemediationIntegrationTests : IDisposable
     public async Task P1_8_ConflictPriceManualResolution_P1_9_RefYearMonthFilter_And_P2_7_BatchWeightPatch()
     {
         await _initializer.InitializeAsync();
-        Supplier sup = await _supplierService.CreateSupplierAsync("诸城市吉昶机械有限公司");
+        Supplier sup = await _supplierService.CreateSupplierAsync("示例丙机械有限公司");
 
         // 同月内 2026-06-01~06-15 (10元) 和 2026-06-16~06-30 (12元) 两条规则 -> 引用单号 PV-2026-06 必触发 ConflictPrice
         long matId = (await _materialRepo.GetOrCreateAsync("CONF-001", "月中调价件", "件")).Id;
@@ -339,7 +340,7 @@ public sealed class AuditRemediationIntegrationTests : IDisposable
             ws.Cell(2, 7).Value = "日期"; ws.Cell(2, 8).Value = "2026-12-20";
             ws.Cell(2, 9).Value = "单号"; ws.Cell(2, 10).Value = "PK-2026-12-00801";
             ws.Cell(4, 1).Value = "单据类型"; ws.Cell(4, 2).Value = "估价冲回";
-            ws.Cell(4, 3).Value = "供应商"; ws.Cell(4, 4).Value = "诸城市吉昶机械有限公司";
+            ws.Cell(4, 3).Value = "供应商"; ws.Cell(4, 4).Value = "示例丙机械有限公司";
             string[] headers = ["仓库名称", "货品名称", "规格", "单位", "数量", "引用单号", "送货重量"];
             for (int c = 0; c < headers.Length; c++) ws.Cell(6, c + 1).Value = headers[c];
             ws.Cell(7, 1).Value = "公司仓库"; ws.Cell(7, 2).Value = "月中调价件"; ws.Cell(7, 3).Value = "CONF-001"; ws.Cell(7, 4).Value = "件"; ws.Cell(7, 5).Value = 10m; ws.Cell(7, 6).Value = "PV-2026-06-00010"; ws.Cell(7, 7).Value = 2.0m;
@@ -394,7 +395,7 @@ public sealed class AuditRemediationIntegrationTests : IDisposable
     public async Task P1_3_UnconfirmAndUnlock_And_P2_5_HistoryDrillDownAndResolutionNote()
     {
         await _initializer.InitializeAsync();
-        Supplier sup = await _supplierService.CreateSupplierAsync("诸城市吉昶机械有限公司");
+        Supplier sup = await _supplierService.CreateSupplierAsync("示例丙机械有限公司");
         long matId = (await _materialRepo.GetOrCreateAsync("UNL-001", "解锁测试件", "件")).Id;
         long mbId = await _batchRepo.CreateAsync(new ImportBatch { BatchNo = "MAT-UNL", BatchType = BatchType.Material, SourceFile = "m.xlsx", FileSha256 = "shaunl", ImportedAt = SqliteEnumMapper.NowIso() });
         await _materialRepo.InsertPriceRulesBatchAsync(
@@ -410,7 +411,7 @@ public sealed class AuditRemediationIntegrationTests : IDisposable
             ws.Cell(2, 7).Value = "日期"; ws.Cell(2, 8).Value = "2026-12-03";
             ws.Cell(2, 9).Value = "单号"; ws.Cell(2, 10).Value = "PK-2026-12-00901";
             ws.Cell(4, 1).Value = "单据类型"; ws.Cell(4, 2).Value = "估价冲回";
-            ws.Cell(4, 3).Value = "供应商"; ws.Cell(4, 4).Value = "诸城市吉昶机械有限公司";
+            ws.Cell(4, 3).Value = "供应商"; ws.Cell(4, 4).Value = "示例丙机械有限公司";
             string[] headers = ["仓库名称", "货品名称", "规格", "单位", "数量", "引用单号", "送货重量"];
             for (int c = 0; c < headers.Length; c++) ws.Cell(6, c + 1).Value = headers[c];
             ws.Cell(7, 1).Value = "公司仓库"; ws.Cell(7, 2).Value = "解锁测试件"; ws.Cell(7, 3).Value = "UNL-001"; ws.Cell(7, 4).Value = "件"; ws.Cell(7, 5).Value = 10m; ws.Cell(7, 6).Value = "PV-2026-06-00901"; ws.Cell(7, 7).Value = 2.0m;
@@ -424,7 +425,7 @@ public sealed class AuditRemediationIntegrationTests : IDisposable
         string supFile = Path.Combine(_tempDir, "sup_unlock.xlsx");
         await _formatACodec.ExportAsync(supFile,
         [
-            new FormatAVoucherBlock("PK-2026-12-00901", new DateOnly(2026, 12, 3), "估价冲回", "诸城市吉昶机械有限公司", "INV-999", 200.00m,
+            new FormatAVoucherBlock("PK-2026-12-00901", new DateOnly(2026, 12, 3), "估价冲回", "示例丙机械有限公司", "INV-999", 200.00m,
             [
                 new FormatAItemRow(1, "公司仓库", "解锁测试件", "UNL-001", "件", 10m, 20m, 176.99m, 0.13m, 23.01m, 200.00m, "PV-2026-06-00901", 2.0m, 2.0m, 10.0m, 0m)
             ])
@@ -490,7 +491,7 @@ public sealed class AuditRemediationIntegrationTests : IDisposable
             IXLWorksheet ws = wb.Worksheets.Add("Sheet1");
             string[] h = ["供应商", "货品名称", "规格型号", "图纸重量/kg", "批准价格元/kg", "起始日期", "终止日期", "税率", "备注", "供应商  是否同意", "备注"];
             for (int c = 0; c < h.Length; c++) ws.Cell(1, c + 1).Value = h[c];
-            ws.Cell(2, 1).Value = "盛祥机械"; ws.Cell(2, 2).Value = "流式零件"; ws.Cell(2, 3).Value = "SAX-001"; ws.Cell(2, 4).Value = 2.5m; ws.Cell(2, 5).Value = 10.5m; ws.Cell(2, 6).Value = "2026/01/01"; ws.Cell(2, 7).Value = "2026/12/31"; ws.Cell(2, 8).Value = "13%"; ws.Cell(2, 9).Value = "价格备注1"; ws.Cell(2, 10).Value = "是"; ws.Cell(2, 11).Value = "确认备注1";
+            ws.Cell(2, 1).Value = "示例乙机械"; ws.Cell(2, 2).Value = "流式零件"; ws.Cell(2, 3).Value = "SAX-001"; ws.Cell(2, 4).Value = 2.5m; ws.Cell(2, 5).Value = 10.5m; ws.Cell(2, 6).Value = "2026/01/01"; ws.Cell(2, 7).Value = "2026/12/31"; ws.Cell(2, 8).Value = "13%"; ws.Cell(2, 9).Value = "价格备注1"; ws.Cell(2, 10).Value = "是"; ws.Cell(2, 11).Value = "确认备注1";
             wb.SaveAs(streamingMat);
         }
 
@@ -548,7 +549,7 @@ public sealed class AuditRemediationIntegrationTests : IDisposable
     public async Task RemarkDrivenPricing_KgFormat_EmptyQuantityFormat_AndOtherFormatPreviewPromptAndOverride()
     {
         await _initializer.InitializeAsync();
-        await _supplierService.CreateSupplierAsync("日照兴伟橡塑有限公司");
+        await _supplierService.CreateSupplierAsync("示例甲橡塑科技有限公司");
 
         // 1. 导入物料价格表（不含「计价方式」列，同时含图纸重量>0的称重件与图纸重量为空/0的按数量件）
         string matFile = Path.Combine(_tempDir, "mat_remark_pricing.xlsx");
@@ -559,15 +560,15 @@ public sealed class AuditRemediationIntegrationTests : IDisposable
             for (int c = 0; c < h.Length; c++) ws.Cell(1, c + 1).Value = h[c];
 
             // KG-OVER：图重 1.00kg，公斤价 10.00
-            ws.Cell(2, 1).Value = "日照兴伟橡塑有限公司"; ws.Cell(2, 2).Value = "重型支架"; ws.Cell(2, 3).Value = "KG-OVER"; ws.Cell(2, 4).Value = 1.00m; ws.Cell(2, 5).Value = 10.00m; ws.Cell(2, 6).Value = "2026/01/01"; ws.Cell(2, 7).Value = "2026/12/31"; ws.Cell(2, 8).Value = "13%";
+            ws.Cell(2, 1).Value = "示例甲橡塑科技有限公司"; ws.Cell(2, 2).Value = "重型支架"; ws.Cell(2, 3).Value = "KG-OVER"; ws.Cell(2, 4).Value = 1.00m; ws.Cell(2, 5).Value = 10.00m; ws.Cell(2, 6).Value = "2026/01/01"; ws.Cell(2, 7).Value = "2026/12/31"; ws.Cell(2, 8).Value = "13%";
             // KG-UNDER：图重 1.00kg，公斤价 10.00
-            ws.Cell(3, 1).Value = "日照兴伟橡塑有限公司"; ws.Cell(3, 2).Value = "轻型支架"; ws.Cell(3, 3).Value = "KG-UNDER"; ws.Cell(3, 4).Value = 1.00m; ws.Cell(3, 5).Value = 10.00m; ws.Cell(3, 6).Value = "2026/01/01"; ws.Cell(3, 7).Value = "2026/12/31"; ws.Cell(3, 8).Value = "13%";
+            ws.Cell(3, 1).Value = "示例甲橡塑科技有限公司"; ws.Cell(3, 2).Value = "轻型支架"; ws.Cell(3, 3).Value = "KG-UNDER"; ws.Cell(3, 4).Value = 1.00m; ws.Cell(3, 5).Value = 10.00m; ws.Cell(3, 6).Value = "2026/01/01"; ws.Cell(3, 7).Value = "2026/12/31"; ws.Cell(3, 8).Value = "13%";
             // QTY-EMPTY：图纸重量为空（自动兼容按数量），批准单价 5.50
-            ws.Cell(4, 1).Value = "日照兴伟橡塑有限公司"; ws.Cell(4, 2).Value = "硅胶条"; ws.Cell(4, 3).Value = "QTY-EMPTY"; ws.Cell(4, 4).Value = ""; ws.Cell(4, 5).Value = 5.50m; ws.Cell(4, 6).Value = "2026/01/01"; ws.Cell(4, 7).Value = "2026/12/31"; ws.Cell(4, 8).Value = "13%";
+            ws.Cell(4, 1).Value = "示例甲橡塑科技有限公司"; ws.Cell(4, 2).Value = "硅胶条"; ws.Cell(4, 3).Value = "QTY-EMPTY"; ws.Cell(4, 4).Value = ""; ws.Cell(4, 5).Value = 5.50m; ws.Cell(4, 6).Value = "2026/01/01"; ws.Cell(4, 7).Value = "2026/12/31"; ws.Cell(4, 8).Value = "13%";
             // QTY-OTHER：备注为「硅胶胶条」，图重 0，单价 3.00
-            ws.Cell(5, 1).Value = "日照兴伟橡塑有限公司"; ws.Cell(5, 2).Value = "胶条"; ws.Cell(5, 3).Value = "QTY-OTHER"; ws.Cell(5, 4).Value = 0m; ws.Cell(5, 5).Value = 3.00m; ws.Cell(5, 6).Value = "2026/01/01"; ws.Cell(5, 7).Value = "2026/12/31"; ws.Cell(5, 8).Value = "13%";
+            ws.Cell(5, 1).Value = "示例甲橡塑科技有限公司"; ws.Cell(5, 2).Value = "胶条"; ws.Cell(5, 3).Value = "QTY-OTHER"; ws.Cell(5, 4).Value = 0m; ws.Cell(5, 5).Value = 3.00m; ws.Cell(5, 6).Value = "2026/01/01"; ws.Cell(5, 7).Value = "2026/12/31"; ws.Cell(5, 8).Value = "13%";
             // OVR-KG：备注为「约1.5公斤」，图重 1.50，单价 10.00（预检中将人工切换为按公斤计价）
-            ws.Cell(6, 1).Value = "日照兴伟橡塑有限公司"; ws.Cell(6, 2).Value = "待确认支架"; ws.Cell(6, 3).Value = "OVR-KG"; ws.Cell(6, 4).Value = 1.50m; ws.Cell(6, 5).Value = 10.00m; ws.Cell(6, 6).Value = "2026/01/01"; ws.Cell(6, 7).Value = "2026/12/31"; ws.Cell(6, 8).Value = "13%";
+            ws.Cell(6, 1).Value = "示例甲橡塑科技有限公司"; ws.Cell(6, 2).Value = "待确认支架"; ws.Cell(6, 3).Value = "OVR-KG"; ws.Cell(6, 4).Value = 1.50m; ws.Cell(6, 5).Value = 10.00m; ws.Cell(6, 6).Value = "2026/01/01"; ws.Cell(6, 7).Value = "2026/12/31"; ws.Cell(6, 8).Value = "13%";
             wb.SaveAs(matFile);
         }
 
@@ -584,7 +585,7 @@ public sealed class AuditRemediationIntegrationTests : IDisposable
             ws.Cell(2, 8).Value = "日期"; ws.Cell(2, 9).Value = "2026-12-18";
             ws.Cell(2, 10).Value = "单号"; ws.Cell(2, 11).Value = "PK-2026-12-00777";
             ws.Cell(4, 1).Value = "单据类型"; ws.Cell(4, 2).Value = "估价冲回";
-            ws.Cell(4, 3).Value = "供应商"; ws.Cell(4, 4).Value = "日照兴伟橡塑有限公司";
+            ws.Cell(4, 3).Value = "供应商"; ws.Cell(4, 4).Value = "示例甲橡塑科技有限公司";
 
             string[] headers = ["仓库名称", "货品名称", "规格", "单位", "数量", "单价", "税率", "税款", "货款", "引用单号", "备注", "附项"];
             for (int c = 0; c < headers.Length; c++) ws.Cell(6, c + 1).Value = headers[c];
@@ -677,5 +678,72 @@ public sealed class AuditRemediationIntegrationTests : IDisposable
         PurchaseDetailView dOverride = Assert.Single(details, d => d.Spec == "OVR-KG");
         Assert.Equal(CalcStatus.MissingWeight, dOverride.CalcStatus);
         Assert.Equal(PricingMode.WeightCappedKg, dOverride.ItemPricingMode);
+    }
+
+    [Fact]
+    public async Task BackupRestore_RejectsSelfRestore_EmptyFile_AndWrongSchema()
+    {
+        await _initializer.InitializeAsync();
+        string dbPath = _connectionFactory.DatabasePath;
+        await Assert.ThrowsAsync<InvalidOperationException>(() => _backupService.RestoreFromBackupAsync(dbPath));
+
+        string emptyFile = Path.Combine(_tempDir, "empty.db");
+        await File.WriteAllBytesAsync(emptyFile, []);
+        await Assert.ThrowsAnyAsync<Exception>(() => _backupService.RestoreFromBackupAsync(emptyFile));
+
+        string foreignDb = Path.Combine(_tempDir, "foreign.db");
+        await using (var conn = new SqliteConnection($"Data Source={foreignDb};Pooling=False"))
+        {
+            await conn.OpenAsync();
+            await conn.ExecuteAsync("CREATE TABLE unrelated (id INTEGER PRIMARY KEY); PRAGMA user_version = 1;");
+        }
+        await Assert.ThrowsAsync<InvalidOperationException>(() => _backupService.RestoreFromBackupAsync(foreignDb));
+
+        string futureDb = Path.Combine(_tempDir, "future.db");
+        await using (var conn = new SqliteConnection($"Data Source={futureDb};Pooling=False"))
+        {
+            await conn.OpenAsync();
+            await conn.ExecuteAsync("CREATE TABLE app_settings (k TEXT); CREATE TABLE suppliers (id INTEGER); CREATE TABLE purchase_items (id INTEGER); PRAGMA user_version = 99;");
+        }
+        await Assert.ThrowsAsync<InvalidOperationException>(() => _backupService.RestoreFromBackupAsync(futureDb));
+    }
+
+    [Fact]
+    public async Task ExcelParsers_HandleSpacedTotal_HiddenSheet_FormulaError_AndStrictDateSerials()
+    {
+        Assert.False(ExcelCellHelper.TryParseDateNumber(2026, out _));
+        Assert.False(ExcelCellHelper.TryParseDateNumber(1, out _));
+        Assert.True(ExcelCellHelper.TryParseDateNumber(new DateTime(2026, 5, 1).ToOADate(), out DateOnly validDate));
+        Assert.Equal(new DateOnly(2026, 5, 1), validDate);
+        Assert.False(ExcelCellHelper.TryParseDateString("10:30", out _));
+        Assert.False(ExcelCellHelper.TryParseDateString("2026-01", out _));
+
+        string purPath = Path.Combine(_tempDir, "dirty_purchase.xlsx");
+        using (var wb = new XLWorkbook())
+        {
+            IXLWorksheet ws = wb.Worksheets.Add("正式单据");
+            ws.Cell(1, 1).Value = "采购开单";
+            ws.Cell(2, 1).Value = "日期"; ws.Cell(2, 2).Value = "2026-08-10";
+            ws.Cell(2, 3).Value = "单号"; ws.Cell(2, 4).Value = "PK-DIRTY-001";
+            ws.Cell(3, 1).Value = "单据类型"; ws.Cell(3, 2).Value = "采购入库单";
+            ws.Cell(4, 1).Value = "供应商"; ws.Cell(4, 2).Value = "示例甲橡塑科技有限公司";
+            ws.Cell(5, 1).Value = "仓库名称"; ws.Cell(5, 2).Value = "货品名称"; ws.Cell(5, 3).Value = "规格"; ws.Cell(5, 4).Value = "数量"; ws.Cell(5, 5).Value = "送货重量";
+            ws.Cell(6, 1).Value = "主仓"; ws.Cell(6, 2).Value = "密封件"; ws.Cell(6, 3).Value = "MF-01"; ws.Cell(6, 4).Value = 10m; ws.Cell(6, 5).FormulaA1 = "1/0";
+            // 带空格合计行不应被误认成明细行
+            ws.Cell(7, 1).Value = "合  计："; ws.Cell(7, 4).Value = 10m;
+
+            IXLWorksheet hidden = wb.Worksheets.Add("作废底稿");
+            hidden.Visibility = XLWorksheetVisibility.Hidden;
+            hidden.Cell(1, 1).Value = "采购开单";
+            wb.SaveAs(purPath);
+        }
+
+        var parser = new ThirdPartyVoucherBlockParser();
+        ParsedPurchaseWorkbook parsed = await parser.ParseAsync(purPath);
+        Assert.Contains(parsed.FileWarnings, w => w.Contains("作废底稿"));
+        ParsedPurchaseVoucherBlock v = Assert.Single(parsed.Vouchers);
+        Assert.Equal("采购入库单", v.DocType);
+        Assert.Single(v.Items);
+        Assert.NotNull(v.Items[0].ValidationError); // 公式错误应优雅记为行校验错误而非抛出 InvalidCastException
     }
 }

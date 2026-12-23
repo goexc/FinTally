@@ -69,7 +69,7 @@ public sealed class MaterialPriceTrendIntegrationTests : IDisposable
     {
         await _initializer.InitializeAsync();
 
-        Supplier supA = await _supplierRepo.GetOrCreateByCanonicalNameAsync("盛祥机械有限公司");
+        Supplier supA = await _supplierRepo.GetOrCreateByCanonicalNameAsync("示例乙机械有限公司");
         Supplier supB = await _supplierRepo.GetOrCreateByCanonicalNameAsync("宏达精密制造有限公司");
         Material mat = await _materialRepo.GetOrCreateAsync("GMV-TREND-01", "精密端盖", "件");
 
@@ -265,7 +265,7 @@ public sealed class MaterialPriceTrendIntegrationTests : IDisposable
         Assert.Equal(1, grossTrend.Summary.OverweightCappedSettlementCount);
         Assert.Equal(1, grossTrend.Summary.PendingRuleCount);
 
-        // 2026-05-25 当日：宏达精密 21.80 < 盛祥机械 23.00
+        // 2026-05-25 当日：宏达精密 21.80 < 示例乙机械 23.00
         Assert.Equal("宏达精密制造有限公司", grossTrend.Summary.CurrentLowestSupplierName);
         Assert.Equal(21.8m, grossTrend.Summary.CurrentLowestPrice);
 
@@ -277,7 +277,7 @@ public sealed class MaterialPriceTrendIntegrationTests : IDisposable
         Assert.Equal(18.5m, supASeries.SettlementPoints.Single(p => p.DeviationKind == SettlementDeviationKind.UnderweightDiscount).PlotPrice);
         Assert.Equal(23.0m, supASeries.SettlementPoints.Single(p => p.DeviationKind == SettlementDeviationKind.OverweightCapped).PlotPrice);
 
-        // 2. 单件基准未税价：2026-05-25 盛祥 23/1.13=20.35 < 宏达 21.8/1.03=21.17
+        // 2. 单件基准未税价：2026-05-25 示例乙 23/1.13=20.35 < 示例丁 21.8/1.03=21.17
         MaterialPriceTrendModel netTrend = _trendService.BuildTrend(
             dataset,
             new MaterialPriceTrendBuildOptions(
@@ -285,10 +285,10 @@ public sealed class MaterialPriceTrendIntegrationTests : IDisposable
                 IncludeSettlementScatter: true,
                 ReferenceToday: new DateOnly(2026, 5, 25)));
 
-        Assert.Equal("盛祥机械有限公司", netTrend.Summary.CurrentLowestSupplierName);
+        Assert.Equal("示例乙机械有限公司", netTrend.Summary.CurrentLowestSupplierName);
         Assert.Equal(FinanceMath.RoundMetric(23.0m / 1.13m), netTrend.Summary.CurrentLowestPrice);
 
-        // 3. 原始公斤含税价：仅盛祥按公斤规则，隐藏散点
+        // 3. 原始公斤含税价：仅示例乙按公斤规则，隐藏散点
         MaterialPriceTrendModel kgTrend = _trendService.BuildTrend(
             dataset,
             new MaterialPriceTrendBuildOptions(

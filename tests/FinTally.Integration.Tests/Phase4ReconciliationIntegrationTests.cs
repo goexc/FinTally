@@ -108,7 +108,7 @@ public sealed class Phase4ReconciliationIntegrationTests : IDisposable
                 DocNo: "PK-2026-12-00008",
                 DocDate: new DateOnly(2026, 12, 3),
                 DocType: "估价冲回",
-                SupplierName: "诸城市吉昶机械有限公司",
+                SupplierName: "示例丙机械有限公司",
                 InvoiceNo: "16269241",
                 DeclaredGrossTotal: 976.06m + 2616.01m + 172.80m + 50.00m,
                 Items:
@@ -124,7 +124,7 @@ public sealed class Phase4ReconciliationIntegrationTests : IDisposable
         SupplierFileInspection inspection = await _reconciliationService.InspectSupplierFileAsync(supplierFormatA);
         Assert.Equal(1, inspection.VoucherCount);
         Assert.Equal(4, inspection.TotalItemCount);
-        Assert.Equal("诸城市吉昶机械有限公司", inspection.MatchedSupplierCanonicalName);
+        Assert.Equal("示例丙机械有限公司", inspection.MatchedSupplierCanonicalName);
         Assert.Equal(new DateOnly(2026, 12, 3), inspection.MinDocDate);
 
         // 6. 执行对账（开启 ±0.01 元尾差容差）
@@ -165,19 +165,19 @@ public sealed class Phase4ReconciliationIntegrationTests : IDisposable
             Assert.Equal(5, wb.Worksheet("全量比对底稿").RangeUsed()!.RowCount());
         }
 
-        // 8. 确认核销锁定并自动回写单据发票号
+        // 8. 确认核销锁定：因本单据仍存在差异行（SPEC-EQ 数量/税率不符），安全护栏应阻止提前回写发票号，仅锁定 2 条匹配行
         (int lockedItems, int invoicesWrittenBack) = await _reconciliationService.ConfirmAndLockSessionAsync(outcome);
         Assert.Equal(2, lockedItems);
-        Assert.Equal(1, invoicesWrittenBack);
+        Assert.Equal(0, invoicesWrittenBack);
         Assert.Equal(ReconciliationSessionStatus.Confirmed, outcome.Session.Status);
 
         // 验证历史会话记录已更新为 Confirmed
         ReconciliationSessionSummaryView history = Assert.Single(await _reconciliationService.GetRecentSessionsAsync());
         Assert.Equal(ReconciliationSessionStatus.Confirmed, history.Status);
 
-        // 验证发票号已回写到我方采购单据，且 2 条匹配行已锁定
+        // 验证差异单据未提前回写发票号，且 2 条匹配行已锁定
         IReadOnlyList<PurchaseDetailView> afterLock = await _accountingService.QueryDetailsAsync(new PurchaseQueryFilter(Limit: 20));
-        Assert.All(afterLock, d => Assert.Equal("16269241", d.InvoiceNo));
+        Assert.All(afterLock, d => Assert.Null(d.InvoiceNo));
         Assert.Equal(2, afterLock.Count(d => d.IsLocked));
 
         // 验证锁定保护：已锁定批次不可撤销，重算自动跳过锁定记录！
@@ -196,7 +196,7 @@ public sealed class Phase4ReconciliationIntegrationTests : IDisposable
         ws.Cell(2, 8).Value = "日期"; ws.Cell(2, 9).Value = "2026-12-03";
         ws.Cell(2, 10).Value = "单号"; ws.Cell(2, 11).Value = "PK-2026-12-00008";
         ws.Cell(4, 1).Value = "单据类型"; ws.Cell(4, 2).Value = "估价冲回";
-        ws.Cell(4, 3).Value = "供应商"; ws.Cell(4, 4).Value = "诸城市吉昶机械有限公司";
+        ws.Cell(4, 3).Value = "供应商"; ws.Cell(4, 4).Value = "示例丙机械有限公司";
 
         string[] headers = ["仓库名称", "货品名称", "规格", "单位", "数量", "引用单号", "送货重量"];
         for (int c = 0; c < headers.Length; c++) ws.Cell(6, c + 1).Value = headers[c];
@@ -217,9 +217,9 @@ public sealed class Phase4ReconciliationIntegrationTests : IDisposable
         string[] headers = ["供应商", "货品名称", "规格型号", "图纸重量/kg", "批准价格元/kg", "起始日期", "终止日期", "税率"];
         for (int c = 0; c < headers.Length; c++) ws.Cell(1, c + 1).Value = headers[c];
 
-        ws.Cell(2, 1).Value = "吉昶机械"; ws.Cell(2, 2).Value = "抱箍焊合"; ws.Cell(2, 3).Value = "SPEC-A"; ws.Cell(2, 4).Value = 2.500m; ws.Cell(2, 5).Value = 10.55m; ws.Cell(2, 6).Value = "2026/01/01"; ws.Cell(2, 7).Value = "2026/06/30"; ws.Cell(2, 8).Value = "13%";
-        ws.Cell(3, 1).Value = "吉昶机械"; ws.Cell(3, 2).Value = "抱箍焊合"; ws.Cell(3, 3).Value = "SPEC-A"; ws.Cell(3, 4).Value = 2.500m; ws.Cell(3, 5).Value = 11.125m; ws.Cell(3, 6).Value = "2026/07/01"; ws.Cell(3, 7).Value = "2026/12/31"; ws.Cell(3, 8).Value = "13%";
-        ws.Cell(4, 1).Value = "吉昶机械"; ws.Cell(4, 2).Value = "等重焊合件"; ws.Cell(4, 3).Value = "SPEC-EQ"; ws.Cell(4, 4).Value = 1.440m; ws.Cell(4, 5).Value = 10.00m; ws.Cell(4, 6).Value = "2026/01/01"; ws.Cell(4, 7).Value = "2026/12/31"; ws.Cell(4, 8).Value = "13%";
+        ws.Cell(2, 1).Value = "示例丙机械"; ws.Cell(2, 2).Value = "抱箍焊合"; ws.Cell(2, 3).Value = "SPEC-A"; ws.Cell(2, 4).Value = 2.500m; ws.Cell(2, 5).Value = 10.55m; ws.Cell(2, 6).Value = "2026/01/01"; ws.Cell(2, 7).Value = "2026/06/30"; ws.Cell(2, 8).Value = "13%";
+        ws.Cell(3, 1).Value = "示例丙机械"; ws.Cell(3, 2).Value = "抱箍焊合"; ws.Cell(3, 3).Value = "SPEC-A"; ws.Cell(3, 4).Value = 2.500m; ws.Cell(3, 5).Value = 11.125m; ws.Cell(3, 6).Value = "2026/07/01"; ws.Cell(3, 7).Value = "2026/12/31"; ws.Cell(3, 8).Value = "13%";
+        ws.Cell(4, 1).Value = "示例丙机械"; ws.Cell(4, 2).Value = "等重焊合件"; ws.Cell(4, 3).Value = "SPEC-EQ"; ws.Cell(4, 4).Value = 1.440m; ws.Cell(4, 5).Value = 10.00m; ws.Cell(4, 6).Value = "2026/01/01"; ws.Cell(4, 7).Value = "2026/12/31"; ws.Cell(4, 8).Value = "13%";
 
         wb.SaveAs(path);
     }

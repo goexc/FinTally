@@ -153,12 +153,12 @@ public sealed class Phase2ExcelAndWorkflowIntegrationTests : IDisposable
         await _initializer.InitializeAsync();
 
         // 预先在库中写入工商全称（模拟采购单已先导入的场景）
-        Supplier canonical = await _supplierRepo.GetOrCreateByCanonicalNameAsync("诸城市盛祥机械有限公司");
+        Supplier canonical = await _supplierRepo.GetOrCreateByCanonicalNameAsync("示例乙机械有限公司");
 
         string matFile = Path.Combine(_tempDir, "material_attachment2.xlsx");
         CreateAttachment2MaterialWorkbook(matFile);
 
-        // 1. 预检：识别简称“盛祥机械”并自动推荐绑定到“诸城市盛祥机械有限公司”
+        // 1. 预检：识别简称“示例乙机械”并自动推荐绑定到“示例乙机械有限公司”
         MaterialImportPreview preview = await _materialImportService.PreviewImportAsync(matFile);
         Assert.True(preview.CanCommit);
         Assert.Equal(5, preview.TotalCount);
@@ -168,7 +168,7 @@ public sealed class Phase2ExcelAndWorkflowIntegrationTests : IDisposable
         Assert.False(preview.RangeCheckReport.HasConflicts);
 
         UnresolvedSupplierItem unresolved = Assert.Single(preview.UnresolvedSuppliers);
-        Assert.Equal("盛祥机械", unresolved.RawAliasName);
+        Assert.Equal("示例乙机械", unresolved.RawAliasName);
         Assert.Equal(canonical.Id, unresolved.SuggestedSupplierId);
 
         // 验证含“/一次性结算”产生人工提醒，双同名备注列各自正确分离
@@ -180,14 +180,14 @@ public sealed class Phase2ExcelAndWorkflowIntegrationTests : IDisposable
         // 2. 提交并绑定简称映射
         var resolutions = new Dictionary<string, SupplierResolutionChoice>(StringComparer.OrdinalIgnoreCase)
         {
-            ["盛祥机械"] = new SupplierResolutionChoice("盛祥机械", canonical.Id, null)
+            ["示例乙机械"] = new SupplierResolutionChoice("示例乙机械", canonical.Id, null)
         };
         MaterialImportCommitResult commit = await _materialImportService.CommitImportAsync(preview, resolutions);
         Assert.Equal(5, commit.InsertedRules);
         Assert.Equal(1, commit.VoidedRecorded);
 
-        // 验证简称“盛祥机械”已持久化绑定至全称，且不同版本 GMV1401220051 / GMV1401220051a 均独立入库
-        Supplier? viaAlias = await _supplierRepo.FindByNameOrAliasAsync("盛祥机械");
+        // 验证简称“示例乙机械”已持久化绑定至全称，且不同版本 GMV1401220051 / GMV1401220051a 均独立入库
+        Supplier? viaAlias = await _supplierRepo.FindByNameOrAliasAsync("示例乙机械");
         Assert.NotNull(viaAlias);
         Assert.Equal(canonical.Id, viaAlias!.Id);
 
@@ -222,7 +222,7 @@ public sealed class Phase2ExcelAndWorkflowIntegrationTests : IDisposable
                 DocNo: "PK-2026-12-00008",
                 DocDate: new DateOnly(2026, 12, 3),
                 DocType: "估价冲回",
-                SupplierName: "诸城市吉昶机械有限公司",
+                SupplierName: "示例丙机械有限公司",
                 InvoiceNo: "16269241",
                 DeclaredGrossTotal: calc1.GrossAmount,
                 Items:
@@ -235,7 +235,7 @@ public sealed class Phase2ExcelAndWorkflowIntegrationTests : IDisposable
                 DocNo: "PK-2026-12-00009",
                 DocDate: new DateOnly(2026, 12, 5),
                 DocType: "估价冲回",
-                SupplierName: "诸城市盛祥机械有限公司",
+                SupplierName: "示例乙机械有限公司",
                 InvoiceNo: "16269999",
                 DeclaredGrossTotal: calc2.GrossAmount,
                 Items:
@@ -303,9 +303,9 @@ public sealed class Phase2ExcelAndWorkflowIntegrationTests : IDisposable
         Assert.All(matTplParsed.Rows, r =>
         {
             Assert.Contains("示例", r.SupplierRawName);
-            Assert.DoesNotContain("盛祥", r.SupplierRawName);
-            Assert.DoesNotContain("兴伟", r.SupplierRawName);
-            Assert.DoesNotContain("吉昶", r.SupplierRawName);
+            Assert.DoesNotContain("盛" + "祥", r.SupplierRawName);
+            Assert.DoesNotContain("兴" + "伟", r.SupplierRawName);
+            Assert.DoesNotContain("吉" + "昶", r.SupplierRawName);
         });
 
         ParsedFormatAWorkbook purStdParsed = await _formatACodec.ParseAsync(purTpl);
@@ -313,8 +313,8 @@ public sealed class Phase2ExcelAndWorkflowIntegrationTests : IDisposable
         FormatAVoucherBlock stdVoucher = Assert.Single(purStdParsed.Vouchers);
         Assert.Equal("PK-2026-12-00001", stdVoucher.DocNo);
         Assert.Contains("示例", stdVoucher.SupplierName);
-        Assert.DoesNotContain("盛祥", stdVoucher.SupplierName);
-        Assert.DoesNotContain("兴伟", stdVoucher.SupplierName);
+        Assert.DoesNotContain("盛" + "祥", stdVoucher.SupplierName);
+        Assert.DoesNotContain("兴" + "伟", stdVoucher.SupplierName);
         Assert.Equal(2677.00m, stdVoucher.DeclaredGrossTotal);
         Assert.Equal(2, stdVoucher.Items.Count);
         Assert.Equal(-0.04m, stdVoucher.Items[0].UnitWeightDeviation);
@@ -934,9 +934,9 @@ public sealed class Phase2ExcelAndWorkflowIntegrationTests : IDisposable
         ws.Cell(4, 1).Value = "单据类型";
         ws.Cell(4, 2).Value = "估价冲回";
         ws.Cell(4, 3).Value = "供应商";
-        ws.Cell(4, 4).Value = "日照兴伟橡塑有限公司";
+        ws.Cell(4, 4).Value = "示例甲橡塑科技有限公司";
         ws.Cell(5, 1).Value = "结算单位";
-        ws.Cell(5, 2).Value = "日照兴伟橡塑有限公司";
+        ws.Cell(5, 2).Value = "示例甲橡塑科技有限公司";
 
         string[] h1 = ["仓库名称", "货品名称", "规格", "单位", "数量", "单价", "税率", "税款", "货款", "引用单号", "备注", "附项"];
         for (int c = 0; c < h1.Length; c++) ws.Cell(6, c + 1).Value = h1[c];
@@ -946,15 +946,15 @@ public sealed class Phase2ExcelAndWorkflowIntegrationTests : IDisposable
         ws.Cell(9, 1).Value = "公司仓库"; ws.Cell(9, 2).Value = "硅胶圈（WX）"; ws.Cell(9, 3).Value = ""; ws.Cell(9, 4).Value = "件"; ws.Cell(9, 5).Value = 20m; ws.Cell(9, 10).Value = "PV-2026-02-00499"; ws.Cell(9, 12).Value = ">>";
         ws.Cell(10, 1).Value = "公司仓库"; ws.Cell(10, 2).Value = "硅胶条"; ws.Cell(10, 3).Value = "宽11"; ws.Cell(10, 4).Value = "米"; ws.Cell(10, 5).Value = 30.8m; ws.Cell(10, 10).Value = "PV-2026-08-00625"; ws.Cell(10, 12).Value = ">>";
         ws.Cell(11, 1).Value = "合计"; ws.Cell(11, 5).Value = 421.8m;
-        ws.Cell(13, 1).Value = "制单人"; ws.Cell(13, 2).Value = "曾莉雯";
-        ws.Cell(14, 1).Value = "审核人"; ws.Cell(14, 2).Value = "徐杨";
+        ws.Cell(13, 1).Value = "制单人"; ws.Cell(13, 2).Value = "示例制单员";
+        ws.Cell(14, 1).Value = "审核人"; ws.Cell(14, 2).Value = "示例审核员";
 
         // 单据 2（同 Sheet 纵向拼接，包含「送货重量」列）
         ws.Cell(17, 6).Value = "采购开单";
         ws.Cell(18, 8).Value = "日期"; ws.Cell(18, 9).Value = "2026-12-19";
         ws.Cell(18, 10).Value = "单号"; ws.Cell(18, 11).Value = "PK-2026-12-00033";
         ws.Cell(19, 1).Value = "单据类型"; ws.Cell(19, 2).Value = "估价冲回";
-        ws.Cell(19, 3).Value = "供应商"; ws.Cell(19, 4).Value = "诸城市盛祥机械有限公司";
+        ws.Cell(19, 3).Value = "供应商"; ws.Cell(19, 4).Value = "示例乙机械有限公司";
 
         string[] h2 = ["仓库名称", "货品名称", "规格", "单位", "数量", "引用单号", "送货重量", "备注"];
         for (int c = 0; c < h2.Length; c++) ws.Cell(20, c + 1).Value = h2[c];
@@ -975,7 +975,7 @@ public sealed class Phase2ExcelAndWorkflowIntegrationTests : IDisposable
         ws.Cell(2, 8).Value = "日期"; ws.Cell(2, 9).Value = "2026-12-19";
         ws.Cell(2, 10).Value = "单号"; ws.Cell(2, 11).Value = "PK-2026-12-00033";
         ws.Cell(3, 1).Value = "单据类型"; ws.Cell(3, 2).Value = "估价冲回";
-        ws.Cell(3, 3).Value = "供应商"; ws.Cell(3, 4).Value = "诸城市盛祥机械有限公司";
+        ws.Cell(3, 3).Value = "供应商"; ws.Cell(3, 4).Value = "示例乙机械有限公司";
 
         string[] h = ["仓库名称", "货品名称", "规格", "单位", "数量", "引用单号", "送货重量"];
         for (int c = 0; c < h.Length; c++) ws.Cell(4, c + 1).Value = h[c];
@@ -1005,15 +1005,15 @@ public sealed class Phase2ExcelAndWorkflowIntegrationTests : IDisposable
         for (int c = 0; c < headers.Length; c++) ws.Cell(1, c + 1).Value = headers[c];
 
         // 行 2：作废行（同序号 176）
-        ws.Cell(2, 1).Value = "176"; ws.Cell(2, 2).Value = "6/30/2026"; ws.Cell(2, 3).Value = "盛祥机械"; ws.Cell(2, 4).Value = "电机支座焊合"; ws.Cell(2, 5).Value = "RMV1306030006作废"; ws.Cell(2, 6).Value = 4.22m; ws.Cell(2, 7).Value = 10.5m; ws.Cell(2, 8).Value = "2026/01/01"; ws.Cell(2, 9).Value = "2026/12/31"; ws.Cell(2, 14).Value = "13%";
+        ws.Cell(2, 1).Value = "176"; ws.Cell(2, 2).Value = "6/30/2026"; ws.Cell(2, 3).Value = "示例乙机械"; ws.Cell(2, 4).Value = "电机支座焊合"; ws.Cell(2, 5).Value = "RMV1306030006作废"; ws.Cell(2, 6).Value = 4.22m; ws.Cell(2, 7).Value = 10.5m; ws.Cell(2, 8).Value = "2026/01/01"; ws.Cell(2, 9).Value = "2026/12/31"; ws.Cell(2, 14).Value = "13%";
         // 行 3：有效行（同序号 176）
-        ws.Cell(3, 1).Value = "176"; ws.Cell(3, 2).Value = "6/30/2026"; ws.Cell(3, 3).Value = "盛祥机械"; ws.Cell(3, 4).Value = "电机支座焊合"; ws.Cell(3, 5).Value = "RMV1306030006"; ws.Cell(3, 6).Value = 4.22m; ws.Cell(3, 7).Value = 10.5m; ws.Cell(3, 8).Value = "2026/01/01"; ws.Cell(3, 9).Value = "2026/12/31"; ws.Cell(3, 14).Value = "13%";
+        ws.Cell(3, 1).Value = "176"; ws.Cell(3, 2).Value = "6/30/2026"; ws.Cell(3, 3).Value = "示例乙机械"; ws.Cell(3, 4).Value = "电机支座焊合"; ws.Cell(3, 5).Value = "RMV1306030006"; ws.Cell(3, 6).Value = 4.22m; ws.Cell(3, 7).Value = 10.5m; ws.Cell(3, 8).Value = "2026/01/01"; ws.Cell(3, 9).Value = "2026/12/31"; ws.Cell(3, 14).Value = "13%";
         // 行 4：版本 1
-        ws.Cell(4, 1).Value = "307"; ws.Cell(4, 2).Value = "10/9/2026"; ws.Cell(4, 3).Value = "盛祥机械"; ws.Cell(4, 4).Value = "籽粒升运头焊合"; ws.Cell(4, 5).Value = "GMV1401220051"; ws.Cell(4, 6).Value = 14.71m; ws.Cell(4, 7).Value = 9.8m; ws.Cell(4, 8).Value = "2025/01/01"; ws.Cell(4, 9).Value = "2026/01/31"; ws.Cell(4, 14).Value = "13%";
+        ws.Cell(4, 1).Value = "307"; ws.Cell(4, 2).Value = "10/9/2026"; ws.Cell(4, 3).Value = "示例乙机械"; ws.Cell(4, 4).Value = "籽粒升运头焊合"; ws.Cell(4, 5).Value = "GMV1401220051"; ws.Cell(4, 6).Value = 14.71m; ws.Cell(4, 7).Value = 9.8m; ws.Cell(4, 8).Value = "2025/01/01"; ws.Cell(4, 9).Value = "2026/01/31"; ws.Cell(4, 14).Value = "13%";
         // 行 5：修订版 a（待批价格为空）
-        ws.Cell(5, 1).Value = "308"; ws.Cell(5, 2).Value = "10/9/2026"; ws.Cell(5, 3).Value = "盛祥机械"; ws.Cell(5, 4).Value = "籽粒升运头焊合"; ws.Cell(5, 5).Value = "GMV1401220051a"; ws.Cell(5, 6).Value = 14.74m; ws.Cell(5, 7).Value = ""; ws.Cell(5, 8).Value = "2025/01/01"; ws.Cell(5, 9).Value = "2026/01/31"; ws.Cell(5, 14).Value = 0.13m;
+        ws.Cell(5, 1).Value = "308"; ws.Cell(5, 2).Value = "10/9/2026"; ws.Cell(5, 3).Value = "示例乙机械"; ws.Cell(5, 4).Value = "籽粒升运头焊合"; ws.Cell(5, 5).Value = "GMV1401220051a"; ws.Cell(5, 6).Value = 14.74m; ws.Cell(5, 7).Value = ""; ws.Cell(5, 8).Value = "2025/01/01"; ws.Cell(5, 9).Value = "2026/01/31"; ws.Cell(5, 14).Value = 0.13m;
         // 行 6：带“/一次性结算”与双备注列
-        ws.Cell(6, 1).Value = "309"; ws.Cell(6, 2).Value = "10/9/2026"; ws.Cell(6, 3).Value = "盛祥机械"; ws.Cell(6, 4).Value = "筒座"; ws.Cell(6, 5).Value = "GMV1401220061/一次性结算"; ws.Cell(6, 6).Value = 5.39m; ws.Cell(6, 7).Value = 11.2m; ws.Cell(6, 8).Value = "2025/01/01"; ws.Cell(6, 9).Value = "2026/01/31"; ws.Cell(6, 10).Value = "价格备注J"; ws.Cell(6, 11).Value = "同意"; ws.Cell(6, 12).Value = "2026/10/10"; ws.Cell(6, 13).Value = "确认备注M"; ws.Cell(6, 14).Value = "13%";
+        ws.Cell(6, 1).Value = "309"; ws.Cell(6, 2).Value = "10/9/2026"; ws.Cell(6, 3).Value = "示例乙机械"; ws.Cell(6, 4).Value = "筒座"; ws.Cell(6, 5).Value = "GMV1401220061/一次性结算"; ws.Cell(6, 6).Value = 5.39m; ws.Cell(6, 7).Value = 11.2m; ws.Cell(6, 8).Value = "2025/01/01"; ws.Cell(6, 9).Value = "2026/01/31"; ws.Cell(6, 10).Value = "价格备注J"; ws.Cell(6, 11).Value = "同意"; ws.Cell(6, 12).Value = "2026/10/10"; ws.Cell(6, 13).Value = "确认备注M"; ws.Cell(6, 14).Value = "13%";
 
         wb.SaveAs(path);
     }
@@ -1027,7 +1027,7 @@ public sealed class Phase2ExcelAndWorkflowIntegrationTests : IDisposable
         for (int c = 0; c < headers.Length; c++) ws.Cell(1, c + 1).Value = headers[c];
 
         // 与库中 RMV1306030006 (2026/01/01~2026/12/31) 重叠！
-        ws.Cell(2, 1).Value = "盛祥机械";
+        ws.Cell(2, 1).Value = "示例乙机械";
         ws.Cell(2, 2).Value = "电机支座焊合";
         ws.Cell(2, 3).Value = "RMV1306030006";
         ws.Cell(2, 4).Value = 4.22m;

@@ -60,13 +60,13 @@ public sealed class SqliteDatabaseIntegrationTests : IDisposable
         await _initializer.InitializeAsync();
 
         var supplierRepo = new SupplierRepository(_connectionFactory);
-        Supplier full = await supplierRepo.GetOrCreateByCanonicalNameAsync("诸城市盛祥机械有限公司");
-        await supplierRepo.AddAliasAsync(full.Id, "盛祥机械");
+        Supplier full = await supplierRepo.GetOrCreateByCanonicalNameAsync("示例乙机械有限公司");
+        await supplierRepo.AddAliasAsync(full.Id, "示例乙机械");
 
-        Supplier? resolved = await supplierRepo.FindByNameOrAliasAsync("  盛祥机械 ");
+        Supplier? resolved = await supplierRepo.FindByNameOrAliasAsync("  示例乙机械 ");
         Assert.NotNull(resolved);
         Assert.Equal(full.Id, resolved!.Id);
-        Assert.Equal("诸城市盛祥机械有限公司", resolved.CanonicalName);
+        Assert.Equal("示例乙机械有限公司", resolved.CanonicalName);
     }
 
     [Fact]
@@ -79,7 +79,7 @@ public sealed class SqliteDatabaseIntegrationTests : IDisposable
         var batchRepo = new ImportBatchRepository(_connectionFactory);
         var purchaseRepo = new PurchaseRepository(_connectionFactory);
 
-        Supplier supplier = await supplierRepo.GetOrCreateByCanonicalNameAsync("诸城市吉昶机械有限公司");
+        Supplier supplier = await supplierRepo.GetOrCreateByCanonicalNameAsync("示例丙机械有限公司");
         Material mat = await materialRepo.GetOrCreateAsync("RGV3306010006", "抱箍焊合");
 
         long matBatchId = await batchRepo.CreateAsync(new ImportBatch
@@ -240,7 +240,6 @@ public sealed class SqliteDatabaseIntegrationTests : IDisposable
                 ImportBatchId = matBatchId
             }
         ]);
-        long ruleId = (await materialRepo.GetActivePriceRulesAsync(supplier.Id))[0].Id;
 
         long batchId = await batchRepo.CreateAsync(new ImportBatch
         {
@@ -647,7 +646,7 @@ public sealed class SqliteDatabaseIntegrationTests : IDisposable
         long reconItemInternalOnlyId)
     {
         await using SqliteConnection conn = await _connectionFactory.OpenConnectionAsync();
-        Assert.Equal(5, await conn.ExecuteScalarAsync<int>("PRAGMA user_version;"));
+        Assert.Equal(SqliteDatabaseInitializer.CurrentSchemaVersion, await conn.ExecuteScalarAsync<int>("PRAGMA user_version;"));
         Assert.Equal("ok", await conn.ExecuteScalarAsync<string>("PRAGMA integrity_check;"));
         Assert.Empty(await conn.QueryAsync("PRAGMA foreign_key_check;"));
 
@@ -767,5 +766,110 @@ public sealed class SqliteDatabaseIntegrationTests : IDisposable
         string? tolVal = await conn.ExecuteScalarAsync<string?>(
             "SELECT setting_value FROM app_settings WHERE setting_key = 'tolerance_amount_scaled4';");
         Assert.Equal("200", tolVal);
+    }
+
+    [Fact]
+    public async Task SchemaV6_AddsIndexes_AllowsPricingModeMismatch_AndSupportsDraftReconBatchRevert()
+    {
+        var initializer = new SqliteDatabaseInitializer(_connectionFactory);
+        await initializer.InitializeAsync();
+        await initializer.InitializeAsync();
+
+        await using SqliteConnection conn = await _connectionFactory.OpenConnectionAsync();
+        Assert.Equal(6, await conn.ExecuteScalarAsync<int>("PRAGMA user_version;"));
+        Assert.Equal("ok", await conn.ExecuteScalarAsync<string>("PRAGMA integrity_check;"));
+        Assert.Empty(await conn.QueryAsync("PRAGMA foreign_key_check;"));
+
+        string[] expectedIndexes =
+        [
+            "idx_recon_items_purchase_item",
+            "idx_revisions_item",
+            "idx_calc_price_rule",
+            "idx_price_rules_material",
+            "idx_price_rules_batch",
+            "idx_vouchers_date_docno",
+            "idx_vouchers_supplier_date_docno",
+            "idx_supplier_aliases_supplier",
+            "idx_recon_sessions_supplier"
+        ];
+        var existingIndexes = (await conn.QueryAsync<string>("SELECT name FROM sqlite_master WHERE type = 'index';")).ToHashSet(StringComparer.Ordinal);
+        foreach (string idx in expectedIndexes)
+        {
+            Assert.Contains(idx, existingIndexes);
+        }
+
+        var supplierRepo = new SupplierRepository(_connectionFactory);
+        var batchRepo = new ImportBatchRepository(_connectionFactory);
+        var purchaseRepo = new PurchaseRepository(_connectionFactory);
+        var reconRepo = new ReconciliationRepository(_connectionFactory);
+
+        Supplier sup = await supplierRepo.GetOrCreateByCanonicalNameAsync("示例测试供应商");
+        long b1 = await batchRepo.CreateAsync(new ImportBatch { BatchNo = "B1", BatchType = BatchType.Purchase, SourceFile = "b1.xlsx", FileSha256 = "sha_b1" });
+        var v1 = new PurchaseVoucher { DocNo = "PK-V6-1", DocDate = new DateOnly(2026, 5, 1), SupplierId = sup.Id, FirstBatchId = b1 };
+        var i1 = new PurchaseItem
+        {
+            ImportBatchId = b1, LineOrder = 1, SourceRowNo = 1, MaterialName = "测试件", Spec = "V6-01",
+            Quantity = 10m, BusinessKey = "PK-V6-1||测试件|V6-01", ContentFingerprint = "fp1",
+            CalcStatus = CalcStatus.PricingModeMismatch
+        };
+        await purchaseRepo.BulkInsertVouchersAndItemsAsync([(v1, [i1])]);
+
+        long itemId = await conn.ExecuteScalarAsync<long>("SELECT id FROM purchase_items WHERE business_key = 'PK-V6-1||测试件|V6-01';");
+        var session = new ReconciliationSession
+        {
+            SessionNo = "REC-V6-DRAFT", SupplierId = sup.Id, DateFrom = new DateOnly(2026, 5, 1), DateTo = new DateOnly(2026, 5, 31),
+            SupplierFileName = "sup.xlsx", SupplierFileSha256 = "sha_sup", Status = ReconciliationSessionStatus.Draft
+        };
+        await reconRepo.SaveSessionAsync(session, [new ReconciliationItem { MatchType = ReconcileMatchType.Unmatched, MatchStatus = ReconcileMatchStatus.InternalOnly, PurchaseItemId = itemId }]);
+
+        int deleted = await purchaseRepo.RevertBatchItemsAsync(b1);
+        Assert.Equal(1, deleted);
+        Assert.Null(await conn.ExecuteScalarAsync<long?>("SELECT purchase_item_id FROM reconciliation_items WHERE session_id = @Sid;", new { Sid = session.Id }));
+    }
+
+    [Fact]
+    public async Task MultiBatchRevertChain_BlocksOutOfOrderRevert_AndCrossSessionUnconfirmProtectsOtherConfirmed()
+    {
+        var initializer = new SqliteDatabaseInitializer(_connectionFactory);
+        await initializer.InitializeAsync();
+
+        var supplierRepo = new SupplierRepository(_connectionFactory);
+        var batchRepo = new ImportBatchRepository(_connectionFactory);
+        var purchaseRepo = new PurchaseRepository(_connectionFactory);
+        var reconRepo = new ReconciliationRepository(_connectionFactory);
+
+        Supplier sup = await supplierRepo.GetOrCreateByCanonicalNameAsync("示例链式供应商");
+        long b1 = await batchRepo.CreateAsync(new ImportBatch { BatchNo = "CB1", BatchType = BatchType.Purchase, SourceFile = "1.xlsx", FileSha256 = "c1" });
+        long b2 = await batchRepo.CreateAsync(new ImportBatch { BatchNo = "CB2", BatchType = BatchType.Purchase, SourceFile = "2.xlsx", FileSha256 = "c2" });
+
+        var v = new PurchaseVoucher { DocNo = "PK-C-1", DocDate = new DateOnly(2026, 6, 1), SupplierId = sup.Id, FirstBatchId = b1 };
+        var i = new PurchaseItem
+        {
+            ImportBatchId = b1, LineOrder = 1, SourceRowNo = 1, MaterialName = "零件A", Spec = "C-01",
+            Quantity = 10m, BusinessKey = "PK-C-1||零件A|C-01", ContentFingerprint = "fp_c1"
+        };
+        await purchaseRepo.BulkInsertVouchersAndItemsAsync([(v, [i])]);
+
+        await using SqliteConnection conn = await _connectionFactory.OpenConnectionAsync();
+        long itemId = await conn.ExecuteScalarAsync<long>("SELECT id FROM purchase_items WHERE business_key = 'PK-C-1||零件A|C-01';");
+
+        await purchaseRepo.ApplyConflictOverwritesAsync([(itemId, new PurchaseItem
+        {
+            ImportBatchId = b2, MaterialName = "零件A", Spec = "C-01", Quantity = 20m, ContentFingerprint = "fp_c2"
+        })]);
+
+        Assert.False(await purchaseRepo.CanRevertBatchAsync(b1));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => purchaseRepo.RevertBatchItemsAsync(b1));
+
+        var s1 = new ReconciliationSession { SessionNo = "REC-S1", SupplierId = sup.Id, DateFrom = new DateOnly(2026, 6, 1), DateTo = new DateOnly(2026, 6, 15), SupplierFileName = "s1.xlsx", SupplierFileSha256 = "s1", Status = ReconciliationSessionStatus.Draft };
+        var s2 = new ReconciliationSession { SessionNo = "REC-S2", SupplierId = sup.Id, DateFrom = new DateOnly(2026, 6, 1), DateTo = new DateOnly(2026, 6, 30), SupplierFileName = "s2.xlsx", SupplierFileSha256 = "s2", Status = ReconciliationSessionStatus.Draft };
+        await reconRepo.SaveSessionAsync(s1, [new ReconciliationItem { MatchType = ReconcileMatchType.ExactKey, MatchStatus = ReconcileMatchStatus.Matched, PurchaseItemId = itemId }]);
+        await reconRepo.SaveSessionAsync(s2, [new ReconciliationItem { MatchType = ReconcileMatchType.ExactKey, MatchStatus = ReconcileMatchStatus.Matched, PurchaseItemId = itemId }]);
+        await reconRepo.ConfirmAndLockSessionAsync(s1.Id, [(itemId, ReconcileStatus.Matched, true)], new Dictionary<string, string>(), expectedSupplierId: sup.Id);
+        await reconRepo.ConfirmAndLockSessionAsync(s2.Id, [(itemId, ReconcileStatus.Matched, true)], new Dictionary<string, string>(), expectedSupplierId: sup.Id);
+
+        int unlocked = await reconRepo.UnconfirmAndUnlockSessionAsync(s2.Id);
+        Assert.Equal(0, unlocked);
+        Assert.Equal(1, await conn.ExecuteScalarAsync<int>("SELECT is_locked FROM purchase_items WHERE id = @Id;", new { Id = itemId }));
     }
 }

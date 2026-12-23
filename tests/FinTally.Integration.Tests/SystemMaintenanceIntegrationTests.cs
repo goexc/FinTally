@@ -69,7 +69,7 @@ public sealed class SystemMaintenanceIntegrationTests : IDisposable
         await _initializer.InitializeAsync();
 
         var supplierRepo = new SupplierRepository(_connectionFactory);
-        await supplierRepo.GetOrCreateByCanonicalNameAsync("诸城市盛祥机械有限公司");
+        await supplierRepo.GetOrCreateByCanonicalNameAsync("示例乙机械有限公司");
 
         Assert.False(SystemMaintenanceService.IsValidClearAllConfirmationPhrase(invalidInput));
         await Assert.ThrowsAsync<ArgumentException>(() => _maintenanceService.ClearAllDataAsync(invalidInput));
@@ -98,8 +98,8 @@ public sealed class SystemMaintenanceIntegrationTests : IDisposable
         await settingsRepo.SetAsync(AppSettingKeys.MinimizeToTrayOnClose, "false");
 
         // 2. 写入全链路业务数据（覆盖全部 12 张业务/日志表，含已核销锁定记录与冲突快照）
-        Supplier supplier = await supplierRepo.GetOrCreateByCanonicalNameAsync("诸城市吉昶机械有限公司");
-        await supplierRepo.AddAliasAsync(supplier.Id, "吉昶机械");
+        Supplier supplier = await supplierRepo.GetOrCreateByCanonicalNameAsync("示例丙机械有限公司");
+        await supplierRepo.AddAliasAsync(supplier.Id, "示例丙机械");
         Material material = await materialRepo.GetOrCreateAsync("RGV3306010006", "抱箍焊合");
 
         long matBatchId = await batchRepo.CreateAsync(new ImportBatch

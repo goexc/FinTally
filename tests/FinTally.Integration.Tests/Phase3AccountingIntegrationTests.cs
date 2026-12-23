@@ -71,7 +71,7 @@ public sealed class Phase3AccountingIntegrationTests : IDisposable
     {
         await _initializer.InitializeAsync();
 
-        // 1. 先导入采购开单（供应商为工商全称：诸城市盛祥机械有限公司，单据日期 2026-12-18）
+        // 1. 先导入采购开单（供应商为工商全称：示例乙机械有限公司，单据日期 2026-12-18）
         string purchasePath = Path.Combine(_tempDir, "purchase_p3.xlsx");
         CreatePurchaseWorkbookForAccounting(purchasePath);
 
@@ -79,7 +79,7 @@ public sealed class Phase3AccountingIntegrationTests : IDisposable
         Assert.Equal(6, pPreview.NewCount);
         await _purchaseImportService.CommitImportAsync(pPreview);
 
-        // 2. 再导入物料价格表（供应商写简称「盛祥机械」，上半年/下半年分两段调价 + 1 条按件固定 + 1 条待批价格）
+        // 2. 再导入物料价格表（供应商写简称「示例乙机械」，上半年/下半年分两段调价 + 1 条按件固定 + 1 条待批价格）
         string materialPath = Path.Combine(_tempDir, "material_p3.xlsx");
         CreateMaterialWorkbookForAccounting(materialPath);
 
@@ -89,7 +89,7 @@ public sealed class Phase3AccountingIntegrationTests : IDisposable
 
         var resolutions = new Dictionary<string, SupplierResolutionChoice>(StringComparer.OrdinalIgnoreCase)
         {
-            ["盛祥机械"] = new SupplierResolutionChoice("盛祥机械", unresolved.SuggestedSupplierId, null)
+            ["示例乙机械"] = new SupplierResolutionChoice("示例乙机械", unresolved.SuggestedSupplierId, null)
         };
         await _materialImportService.CommitImportAsync(mPreview, resolutions);
 
@@ -174,7 +174,7 @@ public sealed class Phase3AccountingIntegrationTests : IDisposable
         ws.Cell(2, 8).Value = "日期"; ws.Cell(2, 9).Value = "2026-12-18";
         ws.Cell(2, 10).Value = "单号"; ws.Cell(2, 11).Value = "PK-2026-12-00100";
         ws.Cell(4, 1).Value = "单据类型"; ws.Cell(4, 2).Value = "估价冲回";
-        ws.Cell(4, 3).Value = "供应商"; ws.Cell(4, 4).Value = "诸城市盛祥机械有限公司";
+        ws.Cell(4, 3).Value = "供应商"; ws.Cell(4, 4).Value = "示例乙机械有限公司";
 
         string[] headers = ["仓库名称", "货品名称", "规格", "单位", "数量", "引用单号", "送货重量"];
         for (int c = 0; c < headers.Length; c++) ws.Cell(6, c + 1).Value = headers[c];
@@ -205,15 +205,15 @@ public sealed class Phase3AccountingIntegrationTests : IDisposable
         for (int c = 0; c < headers.Length; c++) ws.Cell(1, c + 1).Value = headers[c];
 
         // SPEC-A 上半年价格 10.55
-        ws.Cell(2, 1).Value = "盛祥机械"; ws.Cell(2, 2).Value = "抱箍焊合"; ws.Cell(2, 3).Value = "SPEC-A"; ws.Cell(2, 4).Value = 2.500m; ws.Cell(2, 5).Value = 10.55m; ws.Cell(2, 6).Value = "2026/01/01"; ws.Cell(2, 7).Value = "2026/06/30"; ws.Cell(2, 8).Value = "13%"; ws.Cell(2, 9).Value = "公斤封顶";
+        ws.Cell(2, 1).Value = "示例乙机械"; ws.Cell(2, 2).Value = "抱箍焊合"; ws.Cell(2, 3).Value = "SPEC-A"; ws.Cell(2, 4).Value = 2.500m; ws.Cell(2, 5).Value = 10.55m; ws.Cell(2, 6).Value = "2026/01/01"; ws.Cell(2, 7).Value = "2026/06/30"; ws.Cell(2, 8).Value = "13%"; ws.Cell(2, 9).Value = "公斤封顶";
         // SPEC-A 下半年价格 11.125
-        ws.Cell(3, 1).Value = "盛祥机械"; ws.Cell(3, 2).Value = "抱箍焊合"; ws.Cell(3, 3).Value = "SPEC-A"; ws.Cell(3, 4).Value = 2.500m; ws.Cell(3, 5).Value = 11.125m; ws.Cell(3, 6).Value = "2026/07/01"; ws.Cell(3, 7).Value = "2026/12/31"; ws.Cell(3, 8).Value = "13%"; ws.Cell(3, 9).Value = "公斤封顶";
+        ws.Cell(3, 1).Value = "示例乙机械"; ws.Cell(3, 2).Value = "抱箍焊合"; ws.Cell(3, 3).Value = "SPEC-A"; ws.Cell(3, 4).Value = 2.500m; ws.Cell(3, 5).Value = 11.125m; ws.Cell(3, 6).Value = "2026/07/01"; ws.Cell(3, 7).Value = "2026/12/31"; ws.Cell(3, 8).Value = "13%"; ws.Cell(3, 9).Value = "公斤封顶";
         // FIX-001 按件固定单价 12.3456
-        ws.Cell(4, 1).Value = "盛祥机械"; ws.Cell(4, 2).Value = "标准密封件"; ws.Cell(4, 3).Value = "FIX-001"; ws.Cell(4, 4).Value = 0m; ws.Cell(4, 5).Value = 12.3456m; ws.Cell(4, 6).Value = "2026/01/01"; ws.Cell(4, 7).Value = "2026/12/31"; ws.Cell(4, 8).Value = "13%"; ws.Cell(4, 9).Value = "按件固定";
+        ws.Cell(4, 1).Value = "示例乙机械"; ws.Cell(4, 2).Value = "标准密封件"; ws.Cell(4, 3).Value = "FIX-001"; ws.Cell(4, 4).Value = 0m; ws.Cell(4, 5).Value = 12.3456m; ws.Cell(4, 6).Value = "2026/01/01"; ws.Cell(4, 7).Value = "2026/12/31"; ws.Cell(4, 8).Value = "13%"; ws.Cell(4, 9).Value = "按件固定";
         // SPEC-EQ 公斤封顶 1.440kg @ 10.00
-        ws.Cell(5, 1).Value = "盛祥机械"; ws.Cell(5, 2).Value = "等重焊合件"; ws.Cell(5, 3).Value = "SPEC-EQ"; ws.Cell(5, 4).Value = 1.440m; ws.Cell(5, 5).Value = 10.00m; ws.Cell(5, 6).Value = "2026/01/01"; ws.Cell(5, 7).Value = "2026/12/31"; ws.Cell(5, 8).Value = "13%"; ws.Cell(5, 9).Value = "公斤封顶";
+        ws.Cell(5, 1).Value = "示例乙机械"; ws.Cell(5, 2).Value = "等重焊合件"; ws.Cell(5, 3).Value = "SPEC-EQ"; ws.Cell(5, 4).Value = 1.440m; ws.Cell(5, 5).Value = 10.00m; ws.Cell(5, 6).Value = "2026/01/01"; ws.Cell(5, 7).Value = "2026/12/31"; ws.Cell(5, 8).Value = "13%"; ws.Cell(5, 9).Value = "公斤封顶";
         // SPEC-NOPRICE 待批价格为空
-        ws.Cell(6, 1).Value = "盛祥机械"; ws.Cell(6, 2).Value = "待批价件"; ws.Cell(6, 3).Value = "SPEC-NOPRICE"; ws.Cell(6, 4).Value = 1.000m; ws.Cell(6, 5).Value = ""; ws.Cell(6, 6).Value = "2026/01/01"; ws.Cell(6, 7).Value = "2026/12/31"; ws.Cell(6, 8).Value = "13%"; ws.Cell(6, 9).Value = "公斤封顶";
+        ws.Cell(6, 1).Value = "示例乙机械"; ws.Cell(6, 2).Value = "待批价件"; ws.Cell(6, 3).Value = "SPEC-NOPRICE"; ws.Cell(6, 4).Value = 1.000m; ws.Cell(6, 5).Value = ""; ws.Cell(6, 6).Value = "2026/01/01"; ws.Cell(6, 7).Value = "2026/12/31"; ws.Cell(6, 8).Value = "13%"; ws.Cell(6, 9).Value = "公斤封顶";
 
         wb.SaveAs(path);
     }
