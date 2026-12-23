@@ -94,6 +94,22 @@ public sealed class SupplierManagementService
 
         await _unitOfWork.ExecuteInTransactionAsync(async token =>
         {
+            IReadOnlyList<MaterialPriceRuleView> latestSrc = await _materialRepository.QueryPriceRuleViewsAsync(sourceSupplierId, includeVoided: false, ct: token);
+            IReadOnlyList<MaterialPriceRuleView> latestDst = await _materialRepository.QueryPriceRuleViewsAsync(targetSupplierId, includeVoided: false, ct: token);
+            var recheck = DateRangeOverlapChecker.Check(latestSrc.Concat(latestDst).Select(r => new PriceRangeEntry(
+                SourceTag: $"{r.SupplierName}/规则#{r.RuleId}",
+                GroupKey: TextNormalizer.NormalizeKeySegment(r.SpecCode),
+                SupplierDisplay: dst.CanonicalName,
+                SpecDisplay: r.SpecCode,
+                EffectiveFrom: r.EffectiveFrom,
+                EffectiveTo: r.EffectiveTo,
+                IsVoided: r.IsVoided)).ToList());
+            if (recheck.HasConflicts)
+            {
+                throw new InvalidOperationException(
+                    $"合并供应商失败：合并后将产生 {recheck.Conflicts.Count} 处物料价格有效区间重叠冲突（首例：{recheck.Conflicts[0].SpecDisplay} {recheck.Conflicts[0].Message}），请先处理冲突规则。");
+            }
+
             await _supplierRepository.MergeSuppliersAsync(sourceSupplierId, targetSupplierId, token);
             await _auditLogRepository.AppendAsync(
                 "SUPPLIER_MERGE",

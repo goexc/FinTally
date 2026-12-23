@@ -16,7 +16,8 @@ public sealed record PurchaseCalculationCandidate(
     decimal? DeliveryWeight,
     CalcStatus CurrentStatus,
     bool IsLocked,
-    PricingMode? ItemPricingMode = null);
+    PricingMode? ItemPricingMode = null,
+    PriceMatchSource? CurrentMatchSource = null);
 
 public sealed record AccountingRunFilter(
     long? SupplierId = null,
@@ -25,7 +26,8 @@ public sealed record AccountingRunFilter(
     long? ImportBatchId = null,
     bool IncludeAlreadyCalculated = false,
     string? RefYearMonthFrom = null,
-    string? RefYearMonthTo = null);
+    string? RefYearMonthTo = null,
+    bool OverwriteManualResolutions = false);
 
 public sealed record AccountingRunSummary(
     int TotalEvaluated,
@@ -38,4 +40,5 @@ public sealed record AccountingRunSummary(
     int ConflictPriceCount,
     int SkippedLockedCount,
     int PartialMonthWarningCount,
-    long ElapsedMilliseconds);
+    long ElapsedMilliseconds,
+    int PricingModeMismatchCount = 0);

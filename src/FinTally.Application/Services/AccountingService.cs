@@ -93,9 +93,10 @@ public sealed class AccountingService
         int missingWeightCount = 0;
         int noValidPriceCount = 0;
         int conflictPriceCount = 0;
+        int pricingModeMismatchCount = 0;
         int skippedLockedCount = 0;
         int partialMonthCount = 0;
-        string calcTime = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss");
+        string calcTime = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture);
 
         foreach (PurchaseCalculationCandidate item in candidates)
         {
@@ -104,6 +105,15 @@ public sealed class AccountingService
             if (item.IsLocked)
             {
                 skippedLockedCount++;
+                continue;
+            }
+
+            // 保留人工裁决快照，除非用户显式要求覆盖
+            if (filter.IncludeAlreadyCalculated
+                && !filter.OverwriteManualResolutions
+                && item.CurrentStatus == CalcStatus.Calculated
+                && item.CurrentMatchSource == PriceMatchSource.Manual)
+            {
                 continue;
             }
 
@@ -169,6 +179,7 @@ public sealed class AccountingService
                     case CalcStatus.MissingWeight: missingWeightCount++; break;
                     case CalcStatus.NoValidPrice: noValidPriceCount++; break;
                     case CalcStatus.ConflictPrice: conflictPriceCount++; break;
+                    case CalcStatus.PricingModeMismatch: pricingModeMismatchCount++; break;
                 }
 
                 batchUpdates.Add((item.ItemId, match.Status, null));
@@ -178,10 +189,11 @@ public sealed class AccountingService
         await _purchaseRepository.SaveCalculationsBatchAsync(batchUpdates, ct);
         sw.Stop();
 
+        int errorCount = missingMatCount + missingPriceCount + missingWeightCount + noValidPriceCount + conflictPriceCount + pricingModeMismatchCount;
         await _auditLogRepository.AppendAsync(
             "ACCOUNTING_RUN",
             filter.ImportBatchId?.ToString() ?? filter.SupplierId?.ToString() ?? "ALL",
-            $"批量财务核算完成（耗时 {sw.ElapsedMilliseconds}ms）：评估 {candidates.Count} 行，成功 {calculatedCount} 行（超重封顶 {overweightCount} 行），异常 {missingMatCount + missingPriceCount + missingWeightCount + noValidPriceCount + conflictPriceCount} 行，锁定跳过 {skippedLockedCount} 行。",
+            $"批量财务核算完成（耗时 {sw.ElapsedMilliseconds}ms）：评估 {candidates.Count} 行，成功 {calculatedCount} 行（超重封顶 {overweightCount} 行），异常 {errorCount} 行（其中计价模式不匹配 {pricingModeMismatchCount} 行），锁定跳过 {skippedLockedCount} 行。",
             ct);
 
         return new AccountingRunSummary(
@@ -195,7 +207,8 @@ public sealed class AccountingService
             ConflictPriceCount: conflictPriceCount,
             SkippedLockedCount: skippedLockedCount,
             PartialMonthWarningCount: partialMonthCount,
-            ElapsedMilliseconds: sw.ElapsedMilliseconds);
+            ElapsedMilliseconds: sw.ElapsedMilliseconds,
+            PricingModeMismatchCount: pricingModeMismatchCount);
     }
 
     public async Task<bool> UpdateDeliveryWeightAndRecalculateAsync(
@@ -242,6 +255,11 @@ public sealed class AccountingService
             Path.GetFileName(filePath),
             $"批量补录送货重量 {Path.GetFileName(filePath)}：解析 {rows.Count} 行，更新未锁定明细 {updated} 行。",
             ct);
+
+        if (updated == 0)
+        {
+            return (rows.Count, 0, new AccountingRunSummary(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0), warnings);
+        }
 
         AccountingRunSummary summary = await RunCalculationAsync(new AccountingRunFilter(IncludeAlreadyCalculated: false), ct);
         return (rows.Count, updated, summary, warnings);
@@ -313,20 +331,31 @@ public sealed class AccountingService
         MaterialPriceRuleView rule = rules.FirstOrDefault(r => r.RuleId == priceRuleId)
             ?? throw new InvalidOperationException($"找不到指定的有效价格规则 #{priceRuleId}。");
 
+        string lookupKey = TextNormalizer.ResolveMaterialLookupKey(item.Spec, item.MaterialName);
+        if (!string.Equals(TextNormalizer.NormalizeKeySegment(rule.SpecCode), lookupKey, StringComparison.Ordinal))
+        {
+            throw new InvalidOperationException($"所选价格规则 #{priceRuleId}（物料键 {rule.SpecCode}）与当前明细物料（{lookupKey}）不匹配，禁止跨物料裁决。");
+        }
+
         if (!rule.UnitPrice.HasValue)
         {
             throw new InvalidOperationException($"价格规则 #{priceRuleId} 尚未填写批准单价。");
         }
 
         PricingMode effectiveMode = item.ItemPricingMode ?? rule.PricingMode;
+        if (item.ItemPricingMode.HasValue && item.ItemPricingMode.Value != rule.PricingMode)
+        {
+            throw new InvalidOperationException($"计价模式不匹配：明细为「{item.ItemPricingMode.Value.ToDisplayText()}」，但所选价格规则 #{priceRuleId} 为「{rule.PricingMode.ToDisplayText()}」，请核对后再裁决。");
+        }
+
         if (effectiveMode == PricingMode.WeightCappedKg)
         {
-            if (!item.DeliveryWeight.HasValue)
+            if (!item.DeliveryWeight.HasValue || item.DeliveryWeight.Value <= 0m)
             {
-                throw new InvalidOperationException("公斤封顶物料缺少送货重量，请先补录送货重量。");
+                throw new InvalidOperationException("公斤封顶物料缺少大于 0 的送货重量，请先补录送货重量。");
             }
 
-            if (rule.DrawingWeight <= 0m)
+            if (FinanceMath.RoundMetric(rule.DrawingWeight) <= 0m)
             {
                 throw new InvalidOperationException("公斤封顶物料对应的价格规则缺少有效图纸重量（需大于 0）。");
             }
@@ -337,9 +366,9 @@ public sealed class AccountingService
 
         string matchKey = RefDocMonthExtractor.TryExtract(item.RefDocNo, out YearMonth ym)
             ? ym.ToIsoString()
-            : item.DocDate.ToString("yyyy-MM-dd");
+            : item.DocDate.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
 
-        await _purchaseRepository.SaveCalculationsBatchAsync(
+        int saved = await _purchaseRepository.SaveCalculationsBatchAsync(
         [
             (purchaseItemId, CalcStatus.Calculated, new PurchaseCalculation
             {
@@ -358,9 +387,14 @@ public sealed class AccountingService
                 NetAmount = calc.NetAmount,
                 TaxAmount = calc.TaxAmount,
                 GrossAmount = calc.GrossAmount,
-                CalculatedAt = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss")
+                CalculatedAt = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture)
             })
         ], ct);
+
+        if (saved == 0)
+        {
+            throw new InvalidOperationException("该明细可能已被并发核销锁定，未能写入人工裁决结果。");
+        }
 
         await _auditLogRepository.AppendAsync(
             "MANUAL_PRICE_RESOLVE",

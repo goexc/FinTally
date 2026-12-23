@@ -66,6 +66,13 @@ public interface IMaterialRepository
         string? keyword = null,
         bool includeVoided = false,
         CancellationToken ct = default);
+    Task<MaterialPriceRuleView?> GetPriceRuleViewByIdAsync(long ruleId, CancellationToken ct = default);
+    Task<IReadOnlyList<MaterialPriceRuleView>> QueryPriceRuleViewsBySupplierAndMaterialAsync(
+        long supplierId,
+        long materialId,
+        bool includeVoided = false,
+        CancellationToken ct = default);
+    Task<int> InvalidateCalculationsByPriceRuleAsync(long priceRuleId, CancellationToken ct = default);
     Task<IReadOnlyList<MaterialPriceRuleView>> QueryPriceRuleViewsByMaterialAsync(
         long materialId,
         bool includeVoided = true,
@@ -161,7 +168,8 @@ public interface IReconciliationRepository
         long sessionId,
         IReadOnlyList<(long PurchaseItemId, ReconcileStatus Status, bool ShouldLock)> itemUpdates,
         IReadOnlyDictionary<string, string> docNoToInvoiceNo,
-        CancellationToken ct = default);
+        CancellationToken ct = default,
+        long? expectedSupplierId = null);
 
     Task<int> UnconfirmAndUnlockSessionAsync(long sessionId, CancellationToken ct = default);
 

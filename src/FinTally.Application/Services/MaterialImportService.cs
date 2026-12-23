@@ -82,13 +82,19 @@ public sealed partial class MaterialImportService
         }
 
         IReadOnlyList<SupplierWithAliases> allSuppliers = await _supplierRepository.GetAllWithAliasesAsync(ct);
+        var allSuppliersById = allSuppliers.ToDictionary(s => s.SupplierId);
         var supplierLookup = BuildSupplierLookup(allSuppliers);
 
         var unresolvedCounts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         var resolvedSupplierInfoByRaw = new Dictionary<string, (long? SupplierId, string GroupKey, string DisplayName)>(StringComparer.OrdinalIgnoreCase);
 
+        var ciResolutions = supplierResolutions is null
+            ? null
+            : new Dictionary<string, SupplierResolutionChoice>(supplierResolutions, StringComparer.OrdinalIgnoreCase);
+
         foreach (ParsedMaterialPriceRow row in rows)
         {
+            ct.ThrowIfCancellationRequested();
             string normSup = TextNormalizer.NormalizeSupplierName(row.SupplierRawName);
             if (string.IsNullOrEmpty(normSup)) continue;
 
@@ -96,11 +102,11 @@ public sealed partial class MaterialImportService
             {
                 resolvedSupplierInfoByRaw[normSup] = (known.SupplierId, $"SUP:{known.SupplierId}", known.CanonicalName);
             }
-            else if (supplierResolutions is not null && supplierResolutions.TryGetValue(normSup, out SupplierResolutionChoice? choice))
+            else if (ciResolutions is not null && ciResolutions.TryGetValue(normSup, out SupplierResolutionChoice? choice))
             {
                 if (choice.BindToExistingSupplierId.HasValue)
                 {
-                    SupplierWithAliases? target = allSuppliers.FirstOrDefault(s => s.SupplierId == choice.BindToExistingSupplierId.Value);
+                    SupplierWithAliases? target = allSuppliersById.GetValueOrDefault(choice.BindToExistingSupplierId.Value);
                     string display = target?.CanonicalName ?? normSup;
                     resolvedSupplierInfoByRaw[normSup] = (choice.BindToExistingSupplierId.Value, $"SUP:{choice.BindToExistingSupplierId.Value}", display);
                 }
@@ -109,7 +115,14 @@ public sealed partial class MaterialImportService
                     string newCanonical = string.IsNullOrWhiteSpace(choice.NewCanonicalName)
                         ? normSup
                         : TextNormalizer.NormalizeSupplierName(choice.NewCanonicalName);
-                    resolvedSupplierInfoByRaw[normSup] = (null, $"NEW:{TextNormalizer.NormalizeKeySegment(newCanonical)}", newCanonical);
+                    if (supplierLookup.TryGetValue(newCanonical, out SupplierWithAliases? existingByNewName))
+                    {
+                        resolvedSupplierInfoByRaw[normSup] = (existingByNewName.SupplierId, $"SUP:{existingByNewName.SupplierId}", existingByNewName.CanonicalName);
+                    }
+                    else
+                    {
+                        resolvedSupplierInfoByRaw[normSup] = (null, $"NEW:{TextNormalizer.NormalizeKeySegment(newCanonical)}", newCanonical);
+                    }
                 }
             }
             else
@@ -175,13 +188,31 @@ public sealed partial class MaterialImportService
             }
         }
 
-        // 扫描线区间重叠与断档检测（排除本次将被补价更新的原待批规则，避免假冲突）
-        var entries = new List<PriceRangeEntry>(existingRules.Count + rows.Count);
+        var affectedGroups = new HashSet<string>(StringComparer.Ordinal);
+        foreach (ParsedMaterialPriceRow row in rows)
+        {
+            if (row.IsVoided || !string.IsNullOrWhiteSpace(row.ValidationError)
+                || !row.EffectiveFrom.HasValue || !row.EffectiveTo.HasValue)
+            {
+                continue;
+            }
+
+            string normSup = TextNormalizer.NormalizeSupplierName(row.SupplierRawName);
+            string supKey = resolvedSupplierInfoByRaw.TryGetValue(normSup, out var mapped)
+                ? mapped.GroupKey
+                : $"NEW:{TextNormalizer.NormalizeKeySegment(normSup)}";
+            affectedGroups.Add($"{supKey}|{row.NormalizedSpecCode}");
+        }
+
+        // 扫描线区间重叠与断档检测（仅纳入本次导入涉及的供应商+物料组，避免库内无关历史冲突全局阻断导入）
+        var entries = new List<PriceRangeEntry>(rows.Count * 2);
         foreach (MaterialPriceRuleView existing in existingRules)
         {
             if (supersededExistingRuleIds.Contains(existing.RuleId)) continue;
 
             string groupKey = $"SUP:{existing.SupplierId}|{TextNormalizer.NormalizeKeySegment(existing.SpecCode)}";
+            if (!affectedGroups.Contains(groupKey)) continue;
+
             entries.Add(new PriceRangeEntry(
                 SourceTag: $"库内规则#{existing.RuleId}",
                 GroupKey: groupKey,
@@ -259,6 +290,11 @@ public sealed partial class MaterialImportService
     {
         MaterialImportPreview verified = await PreviewImportAsync(
             preview.FilePath, supplierResolutions, stripSlashChineseSuffix, updateExistingPendingPrices, ct);
+
+        if (!string.Equals(verified.FileSha256, preview.FileSha256, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidOperationException("目标文件在预览后已被修改，请重新预检后再提交入库。");
+        }
 
         if (verified.IsExactFileDuplicate)
         {
@@ -455,14 +491,16 @@ public sealed partial class MaterialImportService
             TaxRate = roundedTaxRate
         };
 
-        IReadOnlyList<MaterialPriceRuleView> allRules = await _materialRepository.QueryPriceRuleViewsAsync(includeVoided: true, ct: ct);
-        MaterialPriceRuleView current = allRules.FirstOrDefault(r => r.RuleId == normalizedRequest.RuleId)
+        MaterialPriceRuleView current = await _materialRepository.GetPriceRuleViewByIdAsync(normalizedRequest.RuleId, ct)
             ?? throw new InvalidOperationException($"找不到价格规则 #{normalizedRequest.RuleId}。");
 
         if (!current.IsVoided)
         {
-            var siblings = allRules
-                .Where(r => !r.IsVoided && r.SupplierId == current.SupplierId && r.MaterialId == current.MaterialId && r.RuleId != normalizedRequest.RuleId)
+            IReadOnlyList<MaterialPriceRuleView> groupRules = await _materialRepository.QueryPriceRuleViewsBySupplierAndMaterialAsync(
+                current.SupplierId, current.MaterialId, includeVoided: false, ct: ct);
+
+            var siblings = groupRules
+                .Where(r => !r.IsVoided && r.RuleId != normalizedRequest.RuleId)
                 .Select(r => new PriceRangeEntry($"规则#{r.RuleId}", "G", r.SupplierName, r.SpecCode, r.EffectiveFrom, r.EffectiveTo, false))
                 .Append(new PriceRangeEntry("本次编辑", "G", current.SupplierName, current.SpecCode, normalizedRequest.EffectiveFrom, normalizedRequest.EffectiveTo, false))
                 .ToList();
@@ -474,25 +512,56 @@ public sealed partial class MaterialImportService
             }
         }
 
-        await _materialRepository.UpdatePriceRuleAsync(normalizedRequest, ct);
-        await _auditLogRepository.AppendAsync(
-            "MATERIAL_RULE_UPDATE",
-            $"Rule#{normalizedRequest.RuleId}",
-            $"编辑价格规则 #{normalizedRequest.RuleId}（{current.SupplierName} / {current.SpecCode}）：单价={(normalizedRequest.UnitPrice.HasValue ? FinanceMath.FormatMetric(normalizedRequest.UnitPrice.Value) : "待批")}，图重={FinanceMath.FormatMetric(normalizedRequest.DrawingWeight)}，税率={FinanceMath.FormatExact(normalizedRequest.TaxRate * 100m)}%，区间={normalizedRequest.EffectiveFrom:yyyy-MM-dd}~{normalizedRequest.EffectiveTo:yyyy-MM-dd}",
-            ct);
+        await _unitOfWork.ExecuteInTransactionAsync(async token =>
+        {
+            bool updated = await _materialRepository.UpdatePriceRuleAsync(normalizedRequest, token);
+            if (!updated)
+            {
+                throw new InvalidOperationException($"价格规则 #{normalizedRequest.RuleId} 不存在或已失效，未执行更新。");
+            }
+
+            int invalidated = await _materialRepository.InvalidateCalculationsByPriceRuleAsync(normalizedRequest.RuleId, token);
+            await _auditLogRepository.AppendAsync(
+                "MATERIAL_RULE_UPDATE",
+                $"Rule#{normalizedRequest.RuleId}",
+                $"编辑价格规则 #{normalizedRequest.RuleId}（{current.SupplierName} / {current.SpecCode}）：单价={(normalizedRequest.UnitPrice.HasValue ? FinanceMath.FormatMetric(normalizedRequest.UnitPrice.Value) : "待批")}，图重={FinanceMath.FormatMetric(normalizedRequest.DrawingWeight)}，税率={FinanceMath.FormatExact(normalizedRequest.TaxRate * 100m)}%，区间={normalizedRequest.EffectiveFrom:yyyy-MM-dd}~{normalizedRequest.EffectiveTo:yyyy-MM-dd}" + (invalidated > 0 ? $"（已将 {invalidated} 条未锁定关联明细重置为待核算）" : string.Empty),
+                token);
+        }, ct);
     }
 
     public async Task SetRuleVoidedAsync(long ruleId, bool isVoided, CancellationToken ct = default)
     {
+        MaterialPriceRuleView target = await _materialRepository.GetPriceRuleViewByIdAsync(ruleId, ct)
+            ?? throw new InvalidOperationException($"找不到价格规则 #{ruleId}。");
+
+        if (target.IsVoided == isVoided)
+        {
+            return;
+        }
+
         if (!isVoided)
         {
-            // 恢复生效前需校验区间不与已有有效规则重叠
-            IReadOnlyList<MaterialPriceRuleView> allRules = await _materialRepository.QueryPriceRuleViewsAsync(includeVoided: true, ct: ct);
-            MaterialPriceRuleView target = allRules.FirstOrDefault(r => r.RuleId == ruleId)
-                ?? throw new InvalidOperationException($"找不到价格规则 #{ruleId}。");
+            // 恢复生效前需校验规则自身有效性及区间不与已有有效规则重叠（排除自身）
+            if (target.EffectiveFrom > target.EffectiveTo)
+            {
+                throw new InvalidOperationException("无法恢复生效：该规则起始日期晚于终止日期，请先编辑修正。");
+            }
 
-            var checkList = allRules
-                .Where(r => !r.IsVoided && r.SupplierId == target.SupplierId && r.MaterialId == target.MaterialId)
+            if (target.TaxRate < 0m || target.TaxRate > 1m)
+            {
+                throw new InvalidOperationException("无法恢复生效：该规则税率无效，请先编辑修正。");
+            }
+
+            if (target.PricingMode == PricingMode.WeightCappedKg && FinanceMath.RoundMetric(target.DrawingWeight) <= 0m)
+            {
+                throw new InvalidOperationException("无法恢复生效：公斤封顶规则必须维护大于 0 的图纸重量，请先编辑修正。");
+            }
+
+            IReadOnlyList<MaterialPriceRuleView> groupRules = await _materialRepository.QueryPriceRuleViewsBySupplierAndMaterialAsync(
+                target.SupplierId, target.MaterialId, includeVoided: false, ct: ct);
+
+            var checkList = groupRules
+                .Where(r => !r.IsVoided && r.RuleId != ruleId)
                 .Append(target)
                 .Select(r => new PriceRangeEntry($"规则#{r.RuleId}", "G", r.SupplierName, r.SpecCode, r.EffectiveFrom, r.EffectiveTo, false))
                 .ToList();
@@ -504,18 +573,38 @@ public sealed partial class MaterialImportService
             }
         }
 
-        await _materialRepository.SetPriceRuleVoidedAsync(ruleId, isVoided, ct);
-        await _auditLogRepository.AppendAsync(
-            isVoided ? "MATERIAL_RULE_VOID" : "MATERIAL_RULE_RESTORE",
-            $"Rule#{ruleId}",
-            isVoided ? $"已作废价格规则 #{ruleId}" : $"已恢复价格规则 #{ruleId} 为有效状态",
-            ct);
+        await _unitOfWork.ExecuteInTransactionAsync(async token =>
+        {
+            bool changed = await _materialRepository.SetPriceRuleVoidedAsync(ruleId, isVoided, token);
+            if (!changed)
+            {
+                return;
+            }
+
+            int invalidated = isVoided
+                ? await _materialRepository.InvalidateCalculationsByPriceRuleAsync(ruleId, token)
+                : 0;
+
+            await _auditLogRepository.AppendAsync(
+                isVoided ? "MATERIAL_RULE_VOID" : "MATERIAL_RULE_RESTORE",
+                $"Rule#{ruleId}",
+                isVoided
+                    ? $"已作废价格规则 #{ruleId}" + (invalidated > 0 ? $"（已将 {invalidated} 条未锁定关联明细重置为待核算）" : string.Empty)
+                    : $"已恢复价格规则 #{ruleId} 为有效状态",
+                token);
+        }, ct);
     }
 
     public async Task DeleteRuleAsync(long ruleId, CancellationToken ct = default)
     {
-        await _materialRepository.DeletePriceRuleAsync(ruleId, ct);
-        await _auditLogRepository.AppendAsync("MATERIAL_RULE_DELETE", $"Rule#{ruleId}", $"已删除未被引用的价格规则 #{ruleId}", ct);
+        await _unitOfWork.ExecuteInTransactionAsync(async token =>
+        {
+            bool deleted = await _materialRepository.DeletePriceRuleAsync(ruleId, token);
+            if (deleted)
+            {
+                await _auditLogRepository.AppendAsync("MATERIAL_RULE_DELETE", $"Rule#{ruleId}", $"已删除未被引用的价格规则 #{ruleId}", token);
+            }
+        }, ct);
     }
 
     public async Task<int> RevertMaterialBatchAsync(long batchId, string batchNo, CancellationToken ct = default)

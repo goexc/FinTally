@@ -119,7 +119,7 @@ public sealed class PurchaseImportService
                 {
                     // P1-7：同单据内若同一 (PK+PV+品名+规格) 出现多行且仓库或送货重量不同（合法拆仓/分批），
                     // 自动追加仓库/序号消歧并提示预警；若仓库、数量、重量完全一致则仍按原键交由去重引擎拦死！
-                    string lineProfile = $"{TextNormalizer.NormalizeKeySegment(row.WarehouseName)}|{FinanceMath.ToScaled6(row.Quantity)}|{FinanceMath.ToScaled6Nullable(row.DeliveryWeight)?.ToString() ?? "NULL"}";
+                    string lineProfile = $"{TextNormalizer.NormalizeKeySegment(row.WarehouseName)}|{FinanceMath.ToScaled6(row.Quantity).ToString(System.Globalization.CultureInfo.InvariantCulture)}|{FinanceMath.ToScaled6Nullable(row.DeliveryWeight)?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "NULL"}";
                     if (!seenInVoucherSignatures.TryGetValue(baseBizKey, out var tracker))
                     {
                         var set = new HashSet<string>(StringComparer.Ordinal) { lineProfile };
@@ -128,10 +128,10 @@ public sealed class PurchaseImportService
                     else
                     {
                         bool isDistinctSplit = tracker.DistinctProfiles.Add(lineProfile);
-                        int nextSeq = tracker.Count + 1;
-                        seenInVoucherSignatures[baseBizKey] = (nextSeq, tracker.DistinctProfiles);
                         if (isDistinctSplit)
                         {
+                            int nextSeq = tracker.Count + 1;
+                            seenInVoucherSignatures[baseBizKey] = (nextSeq, tracker.DistinctProfiles);
                             string whSeg = TextNormalizer.NormalizeKeySegment(row.WarehouseName);
                             bizKey = $"{baseBizKey}|SPLIT#{nextSeq}{(string.IsNullOrEmpty(whSeg) ? string.Empty : ":" + whSeg)}";
                             warnings.Add($"单据 {voucher.DocNo} 第 {row.SourceRowNo} 行存在同图号不同仓库/批次拆分行，已自动消歧标识为 {bizKey}。");
@@ -289,9 +289,48 @@ public sealed class PurchaseImportService
             backupName = backup.FileName;
         }
 
-        // P0-1：全链路单连接单事务原子提交（建供应商 + 建批次 + 新增明细 + 冲突覆盖 + 审计日志）
+        // P0-1：全链路单连接单事务原子提交（复检SHA256与锁定状态 + 建供应商 + 建批次 + 新增明细 + 冲突覆盖 + 审计日志）
         return await _unitOfWork.ExecuteInTransactionAsync(async token =>
         {
+            ImportBatch? dupBatch = await _batchRepository.FindActiveBySha256Async(BatchType.Purchase, preview.FileSha256, token);
+            if (dupBatch is not null)
+            {
+                throw new InvalidOperationException($"该文件已在批次 {dupBatch.BatchNo} 导入过，禁止重复导入。");
+            }
+
+            if (overwriteCandidates.Count > 0)
+            {
+                var latestSnapshots = await _purchaseRepository.GetExistingSnapshotsByKeysAsync(
+                    overwriteCandidates.Select(c => c.BusinessKey).ToList(), token);
+                foreach (PurchasePreviewItem conflict in overwriteCandidates)
+                {
+                    if (!latestSnapshots.TryGetValue(conflict.BusinessKey, out ExistingPurchaseSnapshot? snap))
+                    {
+                        throw new InvalidOperationException($"明细 {conflict.BusinessKey} 在预览后已被移除，请重新预检后再提交。");
+                    }
+
+                    if (snap.IsLocked)
+                    {
+                        throw new InvalidOperationException($"明细 {conflict.BusinessKey} 在预览后已被对账锁定，禁止覆盖更新。");
+                    }
+
+                    if (conflict.ExistingSnapshot is not null
+                        && (snap.DocDate != conflict.ExistingSnapshot.DocDate
+                            || !string.Equals(snap.SupplierName, conflict.ExistingSnapshot.SupplierName, StringComparison.OrdinalIgnoreCase)))
+                    {
+                        throw new InvalidOperationException($"明细 {conflict.BusinessKey} 的单据头（日期或供应商）已发生变化，请重新预检。");
+                    }
+
+                    // 阻止仅修改单据头（日期/供应商）的静默指纹覆盖：单据头变更必须先撤销原批次或单独处理
+                    if ((snap.DocDate.HasValue && snap.DocDate.Value != conflict.DocDate)
+                        || (!string.IsNullOrEmpty(snap.SupplierName) && !string.Equals(snap.SupplierName, conflict.SupplierResolvedName, StringComparison.OrdinalIgnoreCase)))
+                    {
+                        throw new InvalidOperationException(
+                            $"单据 {conflict.DocNo} 的表头日期或供应商已变更（原：{snap.DocDate:yyyy-MM-dd} / {snap.SupplierName}，新：{conflict.DocDate:yyyy-MM-dd} / {conflict.SupplierResolvedName}）。为防止指纹与单据头失配，请先撤销原批次后再重新导入。");
+                    }
+                }
+            }
+
             var supplierIds = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
             foreach (string supName in newItems.Concat(overwriteCandidates)
                          .Select(i => i.SupplierResolvedName)
@@ -301,6 +340,10 @@ public sealed class PurchaseImportService
                 supplierIds[supName] = sup.Id;
             }
 
+            int insertedVoucherDistinct = newItems
+                .Select(i => TextNormalizer.NormalizeKeySegment(i.DocNo))
+                .Distinct(StringComparer.Ordinal)
+                .Count();
             string batchNo = $"IMP-P-{DateTime.Now:yyyyMMdd-HHmmss-fff}-{Guid.NewGuid().ToString("N")[..4].ToUpperInvariant()}";
             long batchId = await _batchRepository.CreateAsync(new ImportBatch
             {
@@ -308,7 +351,7 @@ public sealed class PurchaseImportService
                 BatchType = BatchType.Purchase,
                 SourceFile = preview.FileName,
                 FileSha256 = preview.FileSha256,
-                VoucherCount = preview.VoucherCount,
+                VoucherCount = insertedVoucherDistinct,
                 TotalRows = preview.Items.Count,
                 InsertedRows = newItems.Count,
                 UpdatedRows = overwriteCandidates.Count,
