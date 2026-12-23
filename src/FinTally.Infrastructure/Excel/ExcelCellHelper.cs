@@ -73,20 +73,62 @@ internal static class ExcelCellHelper
 
     public static string ReadText(IXLCell cell)
     {
-        if (cell.IsEmpty())
+        XLCellValue safeVal = ReadCellValueSafe(cell);
+        if (safeVal.IsBlank)
         {
             return string.Empty;
         }
 
-        return cell.DataType switch
+        return safeVal.Type switch
         {
-            XLDataType.Text => cell.GetString().Trim(),
-            XLDataType.Number => FinanceMath.FormatExact(FinanceMath.NormalizeExcelDouble(cell.GetDouble())),
-            XLDataType.DateTime => cell.GetDateTime().ToString(IsoDateFormat, CultureInfo.InvariantCulture),
-            XLDataType.Boolean => cell.GetBoolean() ? "是" : "否",
-            _ => cell.GetFormattedString().Trim()
+            XLDataType.Text => safeVal.GetText().Trim(),
+            XLDataType.Number => double.IsFinite(safeVal.GetNumber())
+                ? FinanceMath.FormatExact(FinanceMath.NormalizeExcelDouble(safeVal.GetNumber()))
+                : string.Empty,
+            XLDataType.DateTime => safeVal.GetDateTime().ToString(IsoDateFormat, CultureInfo.InvariantCulture),
+            XLDataType.Boolean => safeVal.GetBoolean() ? "是" : "否",
+            XLDataType.Error => string.Empty,
+            _ => safeVal.ToString().Trim()
         };
     }
+
+    private static XLCellValue ReadCellValueSafe(IXLCell cell)
+    {
+        if (cell.HasFormula)
+        {
+            try
+            {
+                XLCellValue cached = cell.CachedValue;
+                if (!cached.IsBlank)
+                {
+                    return cached;
+                }
+            }
+            catch
+            {
+                // 忽略异常缓存值并回退读取 Value
+            }
+        }
+
+        try
+        {
+            return cell.Value;
+        }
+        catch
+        {
+            try
+            {
+                return cell.CachedValue;
+            }
+            catch
+            {
+                return Blank.Value;
+            }
+        }
+    }
+
+    public static bool IsFormulaOrValueError(IXLCell cell) =>
+        ReadCellValueSafe(cell).IsError;
 
     public static string ReadNormalizedHeader(IXLCell cell) =>
         TextNormalizer.NormalizeDisplay(ReadText(cell));
@@ -94,18 +136,30 @@ internal static class ExcelCellHelper
     public static bool TryReadDecimal(IXLCell cell, out decimal value)
     {
         value = 0m;
-        if (cell.IsEmpty())
+        XLCellValue safeVal = ReadCellValueSafe(cell);
+        if (safeVal.IsBlank)
         {
             return false;
         }
 
-        if (cell.DataType == XLDataType.Number)
+        if (safeVal.IsNumber)
         {
-            value = FinanceMath.NormalizeExcelDouble(cell.GetDouble());
+            double rawNum = safeVal.GetNumber();
+            if (!double.IsFinite(rawNum))
+            {
+                return false;
+            }
+
+            value = FinanceMath.NormalizeExcelDouble(rawNum);
             return true;
         }
 
-        string raw = cell.GetString().Trim();
+        if (!safeVal.IsText)
+        {
+            return false;
+        }
+
+        string raw = safeVal.GetText().Trim();
         if (string.IsNullOrEmpty(raw))
         {
             return false;
@@ -122,23 +176,29 @@ internal static class ExcelCellHelper
     public static bool TryReadDateOnly(IXLCell cell, out DateOnly date)
     {
         date = default;
-        if (cell.IsEmpty())
+        XLCellValue safeVal = ReadCellValueSafe(cell);
+        if (safeVal.IsBlank)
         {
             return false;
         }
 
-        if (cell.DataType == XLDataType.DateTime)
+        if (safeVal.IsDateTime)
         {
-            date = DateOnly.FromDateTime(cell.GetDateTime());
+            date = DateOnly.FromDateTime(safeVal.GetDateTime());
             return true;
         }
 
-        if (cell.DataType == XLDataType.Number)
+        if (safeVal.IsNumber)
         {
-            return TryParseDateNumber(cell.GetDouble(), out date);
+            return TryParseDateNumber(safeVal.GetNumber(), out date);
         }
 
-        return TryParseDateString(cell.GetString(), out date);
+        if (!safeVal.IsText)
+        {
+            return false;
+        }
+
+        return TryParseDateString(safeVal.GetText(), out date);
     }
 
     public static bool TryParseDateObject(object? value, out DateOnly date)
@@ -171,7 +231,8 @@ internal static class ExcelCellHelper
             return false;
         }
 
-        if (rawNumber is >= 1.0 and < 2_958_466.0)
+        // 限制合理业务日期 Excel 序列号范围（1980-01-01 ~ 2099-12-31），防止误将年份 2026 或序号 1 解析成 1905/1899 年
+        if (rawNumber is >= 29_221.0 and <= 73_050.0)
         {
             date = DateOnly.FromDateTime(DateTime.FromOADate(rawNumber));
             return true;
@@ -225,7 +286,10 @@ internal static class ExcelCellHelper
             }
         }
 
-        if (DateTime.TryParse(normalized, CultureInfo.InvariantCulture, DateTimeStyles.None, out DateTime dtFallback))
+        // 仅允许包含明确「年-月-日」三段的文本日期回退解析，防止 "2026-01" 或 "10:30" 被错误补齐为 2026-01-01 或当天
+        if (System.Text.RegularExpressions.Regex.IsMatch(normalized, @"\d{4}\s*[-/.年]\s*\d{1,2}\s*[-/.月]\s*\d{1,2}")
+            && DateTime.TryParse(normalized, CultureInfo.InvariantCulture, DateTimeStyles.NoCurrentDateDefault | DateTimeStyles.RoundtripKind, out DateTime dtFallback)
+            && dtFallback.Year >= 1900 && dtFallback.Year <= 2199)
         {
             date = DateOnly.FromDateTime(dtFallback);
             return true;
@@ -308,17 +372,18 @@ internal static class ExcelCellHelper
 
     private static readonly HashSet<string> KnownHeaderLabels = new(StringComparer.Ordinal)
     {
-        "采购开单", "采购入库单", "审核", "已审核", "未审核",
+        "审核",
         "日期", "单据日期", "单号", "单据号", "采购单号",
         "单据类型", "供应商", "供应商名称", "结算单位",
         "发票号", "发票号码", "价税合计",
-        "制单人", "审核人", "摘要", "合计", "总计", "小计"
+        "制单人", "审核人", "摘要", "合计", "总计", "小计",
+        "币别", "部门", "业务员", "付款方式"
     };
 
     public static bool IsKnownHeaderLabel(string? text)
     {
         if (string.IsNullOrWhiteSpace(text)) return false;
-        string compact = TextNormalizer.NormalizeDisplay(text).Replace(" ", string.Empty);
+        string compact = TextNormalizer.NormalizeDisplay(text).Replace(" ", string.Empty).TrimEnd(':', '：');
         return KnownHeaderLabels.Contains(compact);
     }
 
@@ -330,8 +395,12 @@ internal static class ExcelCellHelper
 
     public static IXLCell? FindAdjacentCell(IXLWorksheet ws, int row, int labelCol, int maxCol, int maxLookahead = 3)
     {
-        int upper = Math.Min(maxCol, labelCol + maxLookahead);
-        for (int c = labelCol + 1; c <= upper; c++)
+        IXLCell labelCell = ws.Cell(row, labelCol);
+        int startCol = labelCell.IsMerged()
+            ? labelCell.MergedRange().LastColumn().ColumnNumber() + 1
+            : labelCol + 1;
+        int upper = Math.Min(maxCol, startCol + maxLookahead - 1);
+        for (int c = startCol; c <= upper; c++)
         {
             IXLCell cell = ws.Cell(row, c);
             if (!cell.IsEmpty())

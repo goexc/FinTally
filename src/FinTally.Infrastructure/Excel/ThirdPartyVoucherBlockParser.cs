@@ -38,6 +38,12 @@ public sealed class ThirdPartyVoucherBlockParser : IThirdPartyPurchaseParser
             foreach (IXLWorksheet ws in workbook.Worksheets)
             {
                 ct.ThrowIfCancellationRequested();
+                if (ws.Visibility != XLWorksheetVisibility.Visible)
+                {
+                    fileWarnings.Add($"已跳过隐藏工作表「{ws.Name}」。");
+                    continue;
+                }
+
                 IXLRange? used = ws.RangeUsed();
                 if (used is null)
                 {
@@ -182,18 +188,29 @@ public sealed class ThirdPartyVoucherBlockParser : IThirdPartyPurchaseParser
         return list;
     }
 
-    private static bool IsVoucherTitleRow(List<(int Col, string Text)> cells) =>
-        cells.Count <= 2 && cells.Any(c => c.Text is "采购开单" or "采购入库单");
+    private static string CompactLabel(string text) =>
+        text.Replace(" ", string.Empty).TrimEnd(':', '：');
+
+    private static bool IsVoucherTitleRow(List<(int Col, string Text)> cells)
+    {
+        if (cells.Count is 0 or > 2) return false;
+        if (cells.Any(c => CompactLabel(c.Text) is "单据类型" or "摘要" or "供应商" or "供应商名称" or "单号" or "日期"))
+        {
+            return false;
+        }
+
+        return cells.Any(c => CompactLabel(c.Text) is "采购开单" or "采购入库单");
+    }
 
     private static bool ContainsHeaderAnchor(List<(int Col, string Text)> cells)
     {
-        bool hasDocNo = cells.Any(c => c.Text is "单号" or "单据号" or "采购单号");
-        bool hasDateOrSup = cells.Any(c => c.Text is "日期" or "单据日期" or "供应商");
+        bool hasDocNo = cells.Any(c => CompactLabel(c.Text) is "单号" or "单据号" or "采购单号");
+        bool hasDateOrSup = cells.Any(c => CompactLabel(c.Text) is "日期" or "单据日期" or "供应商" or "供应商名称");
         return hasDocNo && hasDateOrSup;
     }
 
     private static bool IsTotalRow(List<(int Col, string Text)> cells) =>
-        cells.Count > 0 && cells[0].Text is "合计" or "总计" or "小计";
+        cells.Count > 0 && CompactLabel(cells[0].Text) is "合计" or "总计" or "小计" or "本页合计" or "数量合计" or "金额合计";
 
     private static bool IsFooterMetaRow(List<(int Col, string Text)> cells) =>
         cells.Any(c => c.Text is "制单人" or "审核人" or "摘要");
@@ -394,7 +411,11 @@ public sealed class ThirdPartyVoucherBlockParser : IThirdPartyPurchaseParser
         if (map.DeliveryWeightCol > 0)
         {
             IXLCell weightCell = ws.Cell(row, map.DeliveryWeightCol);
-            if (!weightCell.IsEmpty() && !string.IsNullOrWhiteSpace(ExcelCellHelper.ReadText(weightCell)))
+            if (ExcelCellHelper.IsFormulaOrValueError(weightCell))
+            {
+                errors.Add("送货重量存在公式错误（如 #DIV/0! / #N/A）");
+            }
+            else if (!weightCell.IsEmpty() && !string.IsNullOrWhiteSpace(ExcelCellHelper.ReadText(weightCell)))
             {
                 if (ExcelCellHelper.TryReadDecimal(weightCell, out decimal w))
                 {
@@ -402,9 +423,13 @@ public sealed class ThirdPartyVoucherBlockParser : IThirdPartyPurchaseParser
                     {
                         errors.Add("送货重量不能为负数");
                     }
-                    else
+                    else if (w > 0m)
                     {
-                        deliveryWeight = FinanceMath.RoundMetric(w);
+                        decimal rounded = FinanceMath.RoundMetric(w);
+                        if (rounded > 0m)
+                        {
+                            deliveryWeight = rounded;
+                        }
                     }
                 }
                 else

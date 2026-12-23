@@ -148,7 +148,11 @@ public sealed class AuxiliaryExcelService : IImportIssuesExporter, IDeliveryWeig
                     ws1.Cell(r1, 6).Style.NumberFormat.Format = "0.##";
                 }
                 ExcelNumericColumnPalette.ApplyDataCell(ws1.Cell(r1, 6), ExcelNumericMetric.BasePrice);
-                if (row.TaxRate.HasValue) ws1.Cell(r1, 7).Value = row.TaxRate.Value;
+                if (row.TaxRate.HasValue)
+                {
+                    ws1.Cell(r1, 7).Value = row.TaxRate.Value;
+                    ws1.Cell(r1, 7).Style.NumberFormat.Format = "0.##%";
+                }
                 ExcelNumericColumnPalette.ApplyDataCell(ws1.Cell(r1, 7), ExcelNumericMetric.TaxRate);
                 if (row.EffectiveFrom.HasValue) ExcelCellHelper.SetDateCell(ws1.Cell(r1, 8), row.EffectiveFrom.Value);
                 if (row.EffectiveTo.HasValue) ExcelCellHelper.SetDateCell(ws1.Cell(r1, 9), row.EffectiveTo.Value);
@@ -222,19 +226,26 @@ public sealed class AuxiliaryExcelService : IImportIssuesExporter, IDeliveryWeig
 
                 for (int r = firstRow; r <= Math.Min(lastRow, firstRow + 5); r++)
                 {
+                    int rowDocCol = -1, rowRefCol = -1, rowMatCol = -1, rowSpecCol = -1, rowWeightCol = -1, rowKeyCol = -1;
                     for (int c = 1; c <= maxCol; c++)
                     {
                         string h = ExcelCellHelper.ReadNormalizedHeader(ws.Cell(r, c)).Replace(" ", string.Empty);
-                        if (h is "单号" or "单据号") docCol = c;
-                        else if (h is "引用单号" or "来源单号") refCol = c;
-                        else if (h is "货品名称" or "物料名称") matCol = c;
-                        else if (h is "规格" or "规格型号" or "图纸编号") specCol = c;
-                        else if (h is "送货重量" or "送货重量(kg)" or "实际重量" or "单件实重") weightCol = c;
-                        else if (h is "业务键" or "BusinessKey") keyCol = c;
+                        if (h is "单号" or "单据号" or "采购单号") rowDocCol = c;
+                        else if (h is "引用单号" or "来源单号") rowRefCol = c;
+                        else if (h is "货品名称" or "物料名称" or "品名") rowMatCol = c;
+                        else if (h is "规格" or "规格型号" or "规格(图号)" or "图纸编号" or "图号") rowSpecCol = c;
+                        else if (h is "送货重量" or "送货重量(kg)" or "送货重量/kg" or "实际重量" or "单件实际重量" or "单件实重" or "实重" or "新送货重") rowWeightCol = c;
+                        else if (h is "业务键" or "BusinessKey") rowKeyCol = c;
                     }
 
-                    if (weightCol > 0 && (keyCol > 0 || (docCol > 0 && matCol > 0)))
+                    if (rowWeightCol > 0 && (rowKeyCol > 0 || (rowDocCol > 0 && rowMatCol > 0)))
                     {
+                        docCol = rowDocCol;
+                        refCol = rowRefCol;
+                        matCol = rowMatCol;
+                        specCol = rowSpecCol;
+                        weightCol = rowWeightCol;
+                        keyCol = rowKeyCol;
                         headerRow = r;
                         break;
                     }
@@ -249,13 +260,21 @@ public sealed class AuxiliaryExcelService : IImportIssuesExporter, IDeliveryWeig
                 for (int r = headerRow + 1; r <= lastRow; r++)
                 {
                     ct.ThrowIfCancellationRequested();
-                    if (!ExcelCellHelper.TryReadDecimal(ws.Cell(r, weightCol), out decimal weight) || weight < 0m)
+                    IXLCell wCell = ws.Cell(r, weightCol);
+                    string rawWeightText = ExcelCellHelper.ReadText(wCell);
+                    if (string.IsNullOrWhiteSpace(rawWeightText))
                     {
                         continue;
                     }
 
+                    if (!ExcelCellHelper.TryReadDecimal(wCell, out decimal weight) || weight <= 0m)
+                    {
+                        warnings.Add($"第 {r} 行送货重量「{rawWeightText}」无效或未大于 0，已跳过。");
+                        continue;
+                    }
+
                     string key = keyCol > 0
-                        ? TextNormalizer.NormalizeDisplay(ExcelCellHelper.ReadText(ws.Cell(r, keyCol)))
+                        ? TextNormalizer.NormalizeKeySegment(ExcelCellHelper.ReadText(ws.Cell(r, keyCol)))
                         : TextNormalizer.BuildPurchaseBusinessKey(
                             ExcelCellHelper.ReadText(ws.Cell(r, docCol)),
                             refCol > 0 ? ExcelCellHelper.ReadText(ws.Cell(r, refCol)) : string.Empty,

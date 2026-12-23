@@ -115,23 +115,35 @@ public sealed class AccountingFlatExcelExporter : IAccountingFlatExporter
         var config = new OpenXmlConfiguration
         {
             Culture = CultureInfo.InvariantCulture,
+            AutoFilter = false, // 末行包含「合计」汇总行，禁用默认筛选防止排序/筛选吞掉合计行
             DynamicColumns =
             [
+                new DynamicExcelColumn("单号") { Format = "@", Width = 20 },
                 new DynamicExcelColumn("单据日期")
                 {
                     Format = ExcelCellHelper.ExcelDateNumberFormat,
                     Width = 13
                 },
-                new DynamicExcelColumn("数量") { Format = "0.##" },
-                new DynamicExcelColumn("送货重量(kg)") { Format = "0.##" },
-                new DynamicExcelColumn("图纸重量(kg)") { Format = "0.##" },
-                new DynamicExcelColumn("送货重量-图纸重量") { Format = "0.##" },
-                new DynamicExcelColumn("适用公斤/固定价") { Format = "0.##" },
-                new DynamicExcelColumn("含税单价(2位)") { Format = "0.##" },
-                new DynamicExcelColumn("金额(非税/2位)") { Format = "#,##0.00" },
-                new DynamicExcelColumn("税率") { Format = "0.##%" },
-                new DynamicExcelColumn("税额(2位)") { Format = "#,##0.00" },
-                new DynamicExcelColumn("价税合计(2位)") { Format = "#,##0.00" }
+                new DynamicExcelColumn("供应商") { Format = "@", Width = 24 },
+                new DynamicExcelColumn("发票号") { Format = "@", Width = 18 },
+                new DynamicExcelColumn("仓库名称") { Format = "@", Width = 14 },
+                new DynamicExcelColumn("货品名称") { Format = "@", Width = 18 },
+                new DynamicExcelColumn("规格(图号)") { Format = "@", Width = 22 },
+                new DynamicExcelColumn("单位") { Format = "@", Width = 8 },
+                new DynamicExcelColumn("数量") { Format = "0.##", Width = 12 },
+                new DynamicExcelColumn("引用单号") { Format = "@", Width = 20 },
+                new DynamicExcelColumn("匹配年月") { Format = "@", Width = 11 },
+                new DynamicExcelColumn("送货重量(kg)") { Format = "0.##", Width = 14 },
+                new DynamicExcelColumn("图纸重量(kg)") { Format = "0.##", Width = 14 },
+                new DynamicExcelColumn("送货重量-图纸重量") { Format = "0.##", Width = 16 },
+                new DynamicExcelColumn("超重封顶") { Format = "@", Width = 10 },
+                new DynamicExcelColumn("适用公斤/固定价") { Format = "0.##", Width = 15 },
+                new DynamicExcelColumn("含税单价(2位)") { Format = "0.##", Width = 14 },
+                new DynamicExcelColumn("金额(非税/2位)") { Format = "#,##0.00", Width = 16 },
+                new DynamicExcelColumn("税率") { Format = "0.##%", Width = 10 },
+                new DynamicExcelColumn("税额(2位)") { Format = "#,##0.00", Width = 14 },
+                new DynamicExcelColumn("价税合计(2位)") { Format = "#,##0.00", Width = 16 },
+                new DynamicExcelColumn("核算状态") { Format = "@", Width = 14 }
             ]
         };
 
@@ -211,7 +223,7 @@ public sealed class AccountingFlatExcelExporter : IAccountingFlatExporter
             if (!string.IsNullOrEmpty(item.ComputedUnitPriceExact)
                 && decimal.TryParse(item.ComputedUnitPriceExact, System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out decimal exactUp))
             {
-                SetNum(ws.Cell(row, 17), exactUp, "0.##");
+                SetNum(ws.Cell(row, 17), FinanceMath.RoundMetric(exactUp), "0.##");
             }
             ExcelNumericColumnPalette.ApplyDataCell(ws.Cell(row, 17), ExcelNumericMetric.UnitPrice);
 
@@ -249,6 +261,11 @@ public sealed class AccountingFlatExcelExporter : IAccountingFlatExporter
 
         ws.SheetView.FreezeRows(1);
         ws.Columns().AdjustToContents(1, Math.Min(row, 200));
+        // 确保末行「合计」大额数值始终参与自适应列宽计算，杜绝 200+ 行报表合计格出现 ########
+        if (row > 200)
+        {
+            ws.Columns(9, 21).AdjustToContents(row, row);
+        }
         if (ws.Column(2).Width < 13) ws.Column(2).Width = 13;
 
         wb.SaveAs(outputPath);

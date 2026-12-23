@@ -83,6 +83,12 @@ public sealed partial class MaterialMasterParser : IMaterialMasterParser
                     {
                         warnings.Add("【缺少必填列】物料表未包含「税率」列，请在表头新增「税率」列（如 13% 或 0.13）后重新导入。");
                     }
+                    continue;
+                }
+
+                if (rowNo >= 10)
+                {
+                    break;
                 }
 
                 continue;
@@ -318,8 +324,9 @@ public sealed partial class MaterialMasterParser : IMaterialMasterParser
         null => string.Empty,
         DateOnly d => ExcelCellHelper.FormatIsoDate(d),
         DateTime dt => dt.ToString(ExcelCellHelper.IsoDateFormat, CultureInfo.InvariantCulture),
-        double d => FinanceMath.NormalizeExcelDouble(d).ToString(CultureInfo.InvariantCulture),
-        decimal m => m.ToString(CultureInfo.InvariantCulture),
+        bool b => b ? "是" : "否",
+        double d => double.IsFinite(d) ? FinanceMath.FormatExact(FinanceMath.NormalizeExcelDouble(d)) : string.Empty,
+        decimal m => FinanceMath.FormatExact(m),
         _ => value.ToString()?.Trim() ?? string.Empty
     };
 
@@ -342,65 +349,72 @@ public sealed partial class MaterialMasterParser : IMaterialMasterParser
         rate = 0m;
         if (value is null) return false;
 
-        string text = value.ToString()?.Trim() ?? string.Empty;
-        if (string.IsNullOrEmpty(text)) return false;
-
-        if (text.EndsWith('%'))
+        if (value is decimal or double or float or int or long)
         {
-            string numPart = text[..^1].Trim();
-            if (decimal.TryParse(numPart, NumberStyles.Number, CultureInfo.InvariantCulture, out decimal pct) && pct >= 0m && pct <= 100m)
+            if (TryParseObjDecimal(value, out decimal raw) && raw >= 0m)
             {
-                rate = pct / 100m;
-                return true;
+                if (raw <= 1m) { rate = FinanceMath.RoundTaxRate(raw); return true; }
+                if (raw <= 100m) { rate = FinanceMath.RoundTaxRate(raw / 100m); return true; }
             }
             return false;
         }
 
-        if (TryParseObjDecimal(value, out decimal raw) && raw >= 0m)
-        {
-            rate = raw > 1m && raw <= 100m ? raw / 100m : raw;
-            return rate <= 1m;
-        }
-
-        return false;
+        return FinanceMath.TryParseTaxRate(value.ToString(), out rate);
     }
 
-    private static bool TryBuildHeaderMapFromValues(object?[] values, out MaterialColumnMap map)
+    private static bool TryBuildHeaderMapCore(int maxCol, Func<int, string> readNormalizedHeader, out MaterialColumnMap map)
     {
         map = new MaterialColumnMap();
-        var remarkCols = new List<int>();
+        var anonRemarkCols = new List<int>();
 
-        for (int c = 1; c < values.Length; c++)
+        for (int c = 1; c <= maxCol; c++)
         {
-            string normalized = TextNormalizer.NormalizeDisplay(ReadObjText(values[c]));
-            string compact = normalized.Replace(" ", string.Empty);
+            string compact = readNormalizedHeader(c).Replace(" ", string.Empty);
             if (string.IsNullOrEmpty(compact)) continue;
 
-            if (compact is "序号") map.SeqCol = c;
-            else if (compact is "下发日期") map.IssueDateCol = c;
-            else if (compact is "供应商" or "供应商名称") map.SupplierCol = c;
-            else if (compact is "货品名称" or "物料名称" or "品名") map.MaterialNameCol = c;
-            else if (compact is "规格型号" or "规格" or "图纸编号" or "图号") map.SpecCol = c;
-            else if (compact.StartsWith("图纸重量", StringComparison.OrdinalIgnoreCase)) map.DrawingWeightCol = c;
-            else if (compact.StartsWith("批准价格", StringComparison.OrdinalIgnoreCase)
-                     || compact is "含税单价" or "公斤价" or "公斤价格" or "单价")
+            if (compact is "序号" && map.SeqCol < 0) map.SeqCol = c;
+            else if (compact is "下发日期" && map.IssueDateCol < 0) map.IssueDateCol = c;
+            else if (compact is "供应商" or "供应商名称" && map.SupplierCol < 0) map.SupplierCol = c;
+            else if (compact is "货品名称" or "物料名称" or "品名" && map.MaterialNameCol < 0) map.MaterialNameCol = c;
+            else if (compact is "规格型号" or "规格" or "图纸编号" or "图号" && map.SpecCol < 0) map.SpecCol = c;
+            else if (map.DrawingWeightCol < 0
+                     && compact.StartsWith("图纸重量", StringComparison.OrdinalIgnoreCase)
+                     && !compact.Contains("合计", StringComparison.Ordinal))
+            {
+                map.DrawingWeightCol = c;
+            }
+            else if (map.UnitPriceCol < 0
+                     && !compact.Contains("合计", StringComparison.Ordinal)
+                     && (compact.StartsWith("批准价格", StringComparison.OrdinalIgnoreCase)
+                         || compact is "含税单价" or "公斤价" or "公斤价格" or "单价"))
             {
                 map.UnitPriceCol = c;
             }
-            else if (compact is "起始日期" or "生效开始日期" or "开始日期") map.FromDateCol = c;
-            else if (compact is "终止日期" or "生效结束日期" or "结束日期") map.ToDateCol = c;
-            else if (compact is "税率" or "适用税率") map.TaxRateCol = c;
-            else if (compact is "计价方式" or "计价模式") map.PricingModeCol = c;
-            else if (compact is "供应商是否同意" or "是否同意") map.AgreedCol = c;
-            else if (compact is "同意时间" or "确认时间") map.AgreedAtCol = c;
-            else if (compact is "备注" or "价格备注" or "确认备注") remarkCols.Add(c);
+            else if (compact is "起始日期" or "生效开始日期" or "开始日期" && map.FromDateCol < 0) map.FromDateCol = c;
+            else if (compact is "终止日期" or "生效结束日期" or "结束日期" && map.ToDateCol < 0) map.ToDateCol = c;
+            else if (compact is "税率" or "适用税率" && map.TaxRateCol < 0) map.TaxRateCol = c;
+            else if (compact is "计价方式" or "计价模式" && map.PricingModeCol < 0) map.PricingModeCol = c;
+            else if (compact is "供应商是否同意" or "是否同意" && map.AgreedCol < 0) map.AgreedCol = c;
+            else if (compact is "同意时间" or "确认时间" && map.AgreedAtCol < 0) map.AgreedAtCol = c;
+            else if (compact is "价格备注" && map.PriceRemarkCol < 0) map.PriceRemarkCol = c;
+            else if (compact is "确认备注" && map.ConfirmRemarkCol < 0) map.ConfirmRemarkCol = c;
+            else if (compact is "备注") anonRemarkCols.Add(c);
         }
 
-        if (remarkCols.Count >= 1) map.PriceRemarkCol = remarkCols[0];
-        if (remarkCols.Count >= 2) map.ConfirmRemarkCol = remarkCols[1];
+        foreach (int col in anonRemarkCols)
+        {
+            if (map.PriceRemarkCol < 0) map.PriceRemarkCol = col;
+            else if (map.ConfirmRemarkCol < 0) map.ConfirmRemarkCol = col;
+        }
 
         return map.SupplierCol > 0 && map.MaterialNameCol > 0 && map.SpecCol > 0 && map.FromDateCol > 0;
     }
+
+    private static bool TryBuildHeaderMapFromValues(object?[] values, out MaterialColumnMap map) =>
+        TryBuildHeaderMapCore(
+            values.Length - 1,
+            c => TextNormalizer.NormalizeDisplay(ReadObjText(values[c])),
+            out map);
 
     private static ParsedMaterialWorkbook ParseInternal(string filePath, CancellationToken ct)
     {
@@ -412,7 +426,8 @@ public sealed partial class MaterialMasterParser : IMaterialMasterParser
             bool hasTaxRateCol = false;
             bool hasPricingModeCol = false;
 
-            IXLWorksheet ws = workbook.Worksheets.First();
+            IXLWorksheet ws = workbook.Worksheets.FirstOrDefault(w => w.Visibility == XLWorksheetVisibility.Visible)
+                ?? workbook.Worksheets.First();
             IXLRange? used = ws.RangeUsed();
             if (used is null)
             {
@@ -645,45 +660,11 @@ public sealed partial class MaterialMasterParser : IMaterialMasterParser
         }
     }
 
-    private static bool TryBuildHeaderMap(IXLWorksheet ws, int row, int maxCol, out MaterialColumnMap map)
-    {
-        map = new MaterialColumnMap();
-        var remarkCols = new List<int>();
-
-        for (int c = 1; c <= maxCol; c++)
-        {
-            string normalized = ExcelCellHelper.ReadNormalizedHeader(ws.Cell(row, c));
-            string compact = normalized.Replace(" ", string.Empty);
-            if (string.IsNullOrEmpty(compact))
-            {
-                continue;
-            }
-
-            if (compact is "序号") map.SeqCol = c;
-            else if (compact is "下发日期") map.IssueDateCol = c;
-            else if (compact is "供应商" or "供应商名称") map.SupplierCol = c;
-            else if (compact is "货品名称" or "物料名称" or "品名") map.MaterialNameCol = c;
-            else if (compact is "规格型号" or "规格" or "图纸编号" or "图号") map.SpecCol = c;
-            else if (compact.StartsWith("图纸重量", StringComparison.OrdinalIgnoreCase)) map.DrawingWeightCol = c;
-            else if (compact.StartsWith("批准价格", StringComparison.OrdinalIgnoreCase)
-                     || compact is "含税单价" or "公斤价" or "公斤价格" or "单价")
-            {
-                map.UnitPriceCol = c;
-            }
-            else if (compact is "起始日期" or "生效开始日期" or "开始日期") map.FromDateCol = c;
-            else if (compact is "终止日期" or "生效结束日期" or "结束日期") map.ToDateCol = c;
-            else if (compact is "税率" or "适用税率") map.TaxRateCol = c;
-            else if (compact is "计价方式" or "计价模式") map.PricingModeCol = c;
-            else if (compact is "供应商是否同意" or "是否同意") map.AgreedCol = c;
-            else if (compact is "同意时间" or "确认时间") map.AgreedAtCol = c;
-            else if (compact is "备注" or "价格备注" or "确认备注") remarkCols.Add(c);
-        }
-
-        if (remarkCols.Count >= 1) map.PriceRemarkCol = remarkCols[0];
-        if (remarkCols.Count >= 2) map.ConfirmRemarkCol = remarkCols[1];
-
-        return map.SupplierCol > 0 && map.MaterialNameCol > 0 && map.SpecCol > 0 && map.FromDateCol > 0;
-    }
+    private static bool TryBuildHeaderMap(IXLWorksheet ws, int row, int maxCol, out MaterialColumnMap map) =>
+        TryBuildHeaderMapCore(
+            maxCol,
+            c => ExcelCellHelper.ReadNormalizedHeader(ws.Cell(row, c)),
+            out map);
 
     private static string? NullIfEmpty(string value) =>
         string.IsNullOrWhiteSpace(value) ? null : TextNormalizer.NormalizeDisplay(value);

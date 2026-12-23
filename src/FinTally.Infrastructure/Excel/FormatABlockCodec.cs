@@ -306,6 +306,12 @@ public sealed class FormatABlockCodec : IFormatAExcelCodec
             foreach (IXLWorksheet ws in workbook.Worksheets)
             {
                 ct.ThrowIfCancellationRequested();
+                if (ws.Visibility != XLWorksheetVisibility.Visible)
+                {
+                    warnings.Add($"已跳过隐藏工作表「{ws.Name}」。");
+                    continue;
+                }
+
                 IXLRange? used = ws.RangeUsed();
                 if (used is null) continue;
 
@@ -323,7 +329,9 @@ public sealed class FormatABlockCodec : IFormatAExcelCodec
                     var cells = ReadNonEmpty(ws, r, maxCol);
                     if (cells.Count == 0) continue;
 
-                    if (cells.Count <= 2 && cells.Any(c => c.Text == "采购开单"))
+                    if (cells.Count <= 2
+                        && !cells.Any(c => c.Text.Replace(" ", string.Empty).TrimEnd(':', '：') is "单据类型" or "摘要")
+                        && cells.Any(c => c.Text.Replace(" ", string.Empty) == "采购开单"))
                     {
                         FinalizeFormatAVoucher(current, vouchers, warnings);
                         current = new FormatAVoucherBuilder();
@@ -359,7 +367,8 @@ public sealed class FormatABlockCodec : IFormatAExcelCodec
 
                     if (inItems && current is not null && map is not null)
                     {
-                        if (cells[0].Text is "合计" or "总计" or "小计")
+                        string firstCompact = cells[0].Text.Replace(" ", string.Empty).TrimEnd(':', '：');
+                        if (firstCompact is "合计" or "总计" or "小计" or "本页合计" or "数量合计" or "金额合计")
                         {
                             FinalizeFormatAVoucher(current, vouchers, warnings);
                             current = null;
