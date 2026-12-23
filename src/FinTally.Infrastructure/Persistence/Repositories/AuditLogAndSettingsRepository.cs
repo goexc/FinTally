@@ -78,8 +78,8 @@ public sealed class SettingsRepository : ISettingsRepository
 
     public async Task SetAsync(string key, string value, CancellationToken ct = default)
     {
-        await using SqliteConnection conn = await _connectionFactory.OpenConnectionAsync(ct);
-        await conn.ExecuteAsync(
+        await using SqliteDbSession session = await _connectionFactory.AcquireSessionAsync(ct);
+        await session.Connection.ExecuteAsync(
             new CommandDefinition(
                 """
                 INSERT INTO app_settings (setting_key, setting_value, updated_at)
@@ -89,6 +89,7 @@ public sealed class SettingsRepository : ISettingsRepository
                     updated_at = excluded.updated_at;
                 """,
                 new { Key = key, Value = value, UpdatedAt = SqliteEnumMapper.NowIso() },
+                transaction: session.Transaction,
                 cancellationToken: ct));
     }
 

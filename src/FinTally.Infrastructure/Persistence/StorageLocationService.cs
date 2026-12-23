@@ -204,13 +204,42 @@ public sealed class StorageLocationService : IStorageLocationService
         Directory.CreateDirectory(targetLogDir);
 
         string stagingDbPath = Path.Combine(targetDataDir, $"fintally_migrate_{Guid.NewGuid():N}.tmp");
+        bool targetDbMoved = false;
+        int copiedBackups = 0;
         try
         {
             // 通过 VACUUM INTO 生成事务一致、零 WAL 残留的迁移主库快照，并完成完整性校验
             await _backupService.ExportBackupSnapshotAsync(stagingDbPath, ct);
             ClearReadOnlyIfNeeded(stagingDbPath);
             File.Move(stagingDbPath, targetDbPath, overwrite: false);
+            targetDbMoved = true;
             ClearReadOnlyIfNeeded(targetDbPath);
+
+            copiedBackups = CopyExistingBackups(CurrentLocation.BackupDirectory, targetBackupDir);
+            EnsureSafetyNoticeFiles(targetRoot);
+
+            StorageLocationResolver.SaveBootstrapConfig(
+                CurrentLocation.BootstrapConfigFilePath,
+                targetRoot,
+                initialSetupCompleted: true);
+        }
+        catch
+        {
+            // 若后续复制备份或写入引导配置失败，回滚已移动的目标库，避免残留文件永久阻塞下次重试
+            if (targetDbMoved && File.Exists(targetDbPath))
+            {
+                try
+                {
+                    ClearReadOnlyIfNeeded(targetDbPath);
+                    File.Delete(targetDbPath);
+                }
+                catch
+                {
+                    // 忽略回滚清理异常，优先抛出原始失败原因
+                }
+            }
+
+            throw;
         }
         finally
         {
@@ -227,14 +256,6 @@ public sealed class StorageLocationService : IStorageLocationService
                 }
             }
         }
-
-        int copiedBackups = CopyExistingBackups(CurrentLocation.BackupDirectory, targetBackupDir);
-        EnsureSafetyNoticeFiles(targetRoot);
-
-        StorageLocationResolver.SaveBootstrapConfig(
-            CurrentLocation.BootstrapConfigFilePath,
-            targetRoot,
-            initialSetupCompleted: true);
 
         return new DataRootSwitchResult(
             TargetDataRoot: targetRoot,

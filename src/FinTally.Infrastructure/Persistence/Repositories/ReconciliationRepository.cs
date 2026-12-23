@@ -22,8 +22,12 @@ public sealed class ReconciliationRepository : IReconciliationRepository
         IReadOnlyList<ReconciliationItem> items,
         CancellationToken ct = default)
     {
-        await using SqliteConnection conn = await _connectionFactory.OpenConnectionAsync(ct);
-        await using var tx = (SqliteTransaction)await conn.BeginTransactionAsync(ct);
+        await using SqliteDbSession dbSession = await _connectionFactory.AcquireSessionAsync(ct);
+        SqliteConnection conn = dbSession.Connection;
+        bool ownsTx = dbSession.Transaction is null;
+        SqliteTransaction tx = dbSession.Transaction ?? conn.BeginTransaction(deferred: false);
+        try
+        {
 
         string createdAt = string.IsNullOrEmpty(session.CreatedAt) ? SqliteEnumMapper.NowIso() : session.CreatedAt;
 
@@ -136,122 +140,184 @@ public sealed class ReconciliationRepository : IReconciliationRepository
             await insertItemCmd.ExecuteNonQueryAsync(ct);
         }
 
-        await tx.CommitAsync(ct);
+        if (ownsTx) await tx.CommitAsync(ct);
         return sessionId;
+        }
+        catch
+        {
+            if (ownsTx) { try { await tx.RollbackAsync(CancellationToken.None); } catch { } }
+            throw;
+        }
+        finally
+        {
+            if (ownsTx) await tx.DisposeAsync();
+        }
     }
 
     public async Task<(int LockedItems, int InvoicesWrittenBack)> ConfirmAndLockSessionAsync(
         long sessionId,
         IReadOnlyList<(long PurchaseItemId, ReconcileStatus Status, bool ShouldLock)> itemUpdates,
         IReadOnlyDictionary<string, string> docNoToInvoiceNo,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        long? expectedSupplierId = null)
     {
-        await using SqliteConnection conn = await _connectionFactory.OpenConnectionAsync(ct);
-        await using var tx = (SqliteTransaction)await conn.BeginTransactionAsync(ct);
-
-        string now = SqliteEnumMapper.NowIso();
-
-        await conn.ExecuteAsync(
-            new CommandDefinition(
-                "UPDATE reconciliation_sessions SET status = 'CONFIRMED' WHERE id = @SessionId;",
-                new { SessionId = sessionId },
-                transaction: tx,
-                cancellationToken: ct));
-
-        await using SqliteCommand itemCmd = conn.CreateCommand();
-        itemCmd.Transaction = tx;
-        itemCmd.CommandText = """
-            UPDATE purchase_items
-            SET reconcile_status = @status,
-                is_locked = CASE WHEN @lockFlag = 1 THEN 1 ELSE is_locked END,
-                updated_at = @updatedAt
-            WHERE id = @itemId;
-            """;
-        SqliteParameter pStatus = itemCmd.Parameters.Add("@status", SqliteType.Text);
-        SqliteParameter pLock = itemCmd.Parameters.Add("@lockFlag", SqliteType.Integer);
-        SqliteParameter pUpdatedAt = itemCmd.Parameters.Add("@updatedAt", SqliteType.Text);
-        SqliteParameter pItemId = itemCmd.Parameters.Add("@itemId", SqliteType.Integer);
-
-        int lockedCount = 0;
-        foreach ((long itemId, ReconcileStatus status, bool shouldLock) in itemUpdates)
+        await using SqliteDbSession dbSession = await _connectionFactory.AcquireSessionAsync(ct);
+        SqliteConnection conn = dbSession.Connection;
+        bool ownsTx = dbSession.Transaction is null;
+        SqliteTransaction tx = dbSession.Transaction ?? conn.BeginTransaction(deferred: false);
+        try
         {
-            pStatus.Value = SqliteEnumMapper.ToDb(status);
-            pLock.Value = shouldLock ? 1 : 0;
-            pUpdatedAt.Value = now;
-            pItemId.Value = itemId;
+            string now = SqliteEnumMapper.NowIso();
 
-            int rows = await itemCmd.ExecuteNonQueryAsync(ct);
-            if (rows > 0 && shouldLock)
-            {
-                lockedCount++;
-            }
-        }
-
-        // 回写供应商标准采购开单表头的发票号（仅补全为空的发票号或按单号更新）
-        int invoicesWritten = 0;
-        foreach (KeyValuePair<string, string> kv in docNoToInvoiceNo)
-        {
-            if (string.IsNullOrWhiteSpace(kv.Key) || string.IsNullOrWhiteSpace(kv.Value))
-            {
-                continue;
-            }
-
-            int affected = await conn.ExecuteAsync(
+            int sessionRows = await conn.ExecuteAsync(
                 new CommandDefinition(
-                    """
-                    UPDATE purchase_vouchers
-                    SET invoice_no = @InvoiceNo, updated_at = @UpdatedAt
-                    WHERE doc_no = @DocNo AND (invoice_no IS NULL OR invoice_no = '');
-                    """,
-                    new
-                    {
-                        DocNo = TextNormalizer.NormalizeKeySegment(kv.Key),
-                        InvoiceNo = TextNormalizer.NormalizeDisplay(kv.Value),
-                        UpdatedAt = now
-                    },
+                    "UPDATE reconciliation_sessions SET status = 'CONFIRMED' WHERE id = @SessionId AND status = 'DRAFT';",
+                    new { SessionId = sessionId },
                     transaction: tx,
                     cancellationToken: ct));
-            invoicesWritten += affected;
-        }
 
-        await tx.CommitAsync(ct);
-        return (lockedCount, invoicesWritten);
+            if (sessionRows == 0)
+            {
+                throw new InvalidOperationException("该对账会话不存在或已处于确认核销状态，禁止重复锁定。");
+            }
+
+            await using SqliteCommand itemCmd = conn.CreateCommand();
+            itemCmd.Transaction = tx;
+            itemCmd.CommandText = """
+                UPDATE purchase_items
+                SET reconcile_status = @status,
+                    is_locked = CASE WHEN @lockFlag = 1 THEN 1 ELSE is_locked END,
+                    updated_at = @updatedAt
+                WHERE id = @itemId AND is_locked = 0;
+                """;
+            SqliteParameter pStatus = itemCmd.Parameters.Add("@status", SqliteType.Text);
+            SqliteParameter pLock = itemCmd.Parameters.Add("@lockFlag", SqliteType.Integer);
+            SqliteParameter pUpdatedAt = itemCmd.Parameters.Add("@updatedAt", SqliteType.Text);
+            SqliteParameter pItemId = itemCmd.Parameters.Add("@itemId", SqliteType.Integer);
+
+            int lockedCount = 0;
+            foreach ((long itemId, ReconcileStatus status, bool shouldLock) in itemUpdates)
+            {
+                pStatus.Value = SqliteEnumMapper.ToDb(status);
+                pLock.Value = shouldLock ? 1 : 0;
+                pUpdatedAt.Value = now;
+                pItemId.Value = itemId;
+
+                int rows = await itemCmd.ExecuteNonQueryAsync(ct);
+                if (rows > 0 && shouldLock)
+                {
+                    lockedCount++;
+                }
+            }
+
+            // 回写供应商标准采购开单表头的发票号（限定目标供应商且仅补全为空的发票号）
+            int invoicesWritten = 0;
+            foreach (KeyValuePair<string, string> kv in docNoToInvoiceNo)
+            {
+                if (string.IsNullOrWhiteSpace(kv.Key) || string.IsNullOrWhiteSpace(kv.Value))
+                {
+                    continue;
+                }
+
+                string supplierClause = expectedSupplierId.HasValue ? " AND supplier_id = @SupplierId" : string.Empty;
+                int affected = await conn.ExecuteAsync(
+                    new CommandDefinition(
+                        $"""
+                        UPDATE purchase_vouchers
+                        SET invoice_no = @InvoiceNo, updated_at = @UpdatedAt
+                        WHERE doc_no = @DocNo AND (invoice_no IS NULL OR invoice_no = ''){supplierClause};
+                        """,
+                        new
+                        {
+                            DocNo = TextNormalizer.NormalizeKeySegment(kv.Key),
+                            InvoiceNo = TextNormalizer.NormalizeDisplay(kv.Value),
+                            UpdatedAt = now,
+                            SupplierId = expectedSupplierId ?? 0
+                        },
+                        transaction: tx,
+                        cancellationToken: ct));
+                invoicesWritten += affected;
+            }
+
+            if (ownsTx) await tx.CommitAsync(ct);
+            return (lockedCount, invoicesWritten);
+        }
+        catch
+        {
+            if (ownsTx) { try { await tx.RollbackAsync(CancellationToken.None); } catch { } }
+            throw;
+        }
+        finally
+        {
+            if (ownsTx) await tx.DisposeAsync();
+        }
     }
 
     public async Task<int> UnconfirmAndUnlockSessionAsync(long sessionId, CancellationToken ct = default)
     {
-        await using SqliteConnection conn = await _connectionFactory.OpenConnectionAsync(ct);
-        await using var tx = (SqliteTransaction)await conn.BeginTransactionAsync(ct);
+        await using SqliteDbSession dbSession = await _connectionFactory.AcquireSessionAsync(ct);
+        SqliteConnection conn = dbSession.Connection;
+        bool ownsTx = dbSession.Transaction is null;
+        SqliteTransaction tx = dbSession.Transaction ?? conn.BeginTransaction(deferred: false);
+        try
+        {
+            string now = SqliteEnumMapper.NowIso();
 
-        string now = SqliteEnumMapper.NowIso();
+            int sessionRows = await conn.ExecuteAsync(
+                new CommandDefinition(
+                    "UPDATE reconciliation_sessions SET status = 'DRAFT' WHERE id = @SessionId AND status = 'CONFIRMED';",
+                    new { SessionId = sessionId },
+                    transaction: tx,
+                    cancellationToken: ct));
 
-        await conn.ExecuteAsync(
-            new CommandDefinition(
-                "UPDATE reconciliation_sessions SET status = 'DRAFT' WHERE id = @SessionId;",
-                new { SessionId = sessionId },
-                transaction: tx,
-                cancellationToken: ct));
+            if (sessionRows == 0)
+            {
+                if (ownsTx) await tx.CommitAsync(ct);
+                return 0;
+            }
 
-        int unlocked = await conn.ExecuteAsync(
-            new CommandDefinition(
-                """
-                UPDATE purchase_items
-                SET is_locked = 0,
-                    reconcile_status = 'UNRECONCILED',
-                    updated_at = @Now
-                WHERE id IN (
-                    SELECT DISTINCT purchase_item_id
-                    FROM reconciliation_items
-                    WHERE session_id = @SessionId
-                      AND purchase_item_id IS NOT NULL
-                );
-                """,
-                new { SessionId = sessionId, Now = now },
-                transaction: tx,
-                cancellationToken: ct));
+            // 仅解锁本会话内匹配通过且未被其他仍处于 CONFIRMED 状态会话锁定的明细行
+            int unlocked = await conn.ExecuteAsync(
+                new CommandDefinition(
+                    """
+                    UPDATE purchase_items
+                    SET is_locked = 0,
+                        reconcile_status = 'UNRECONCILED',
+                        updated_at = @Now
+                    WHERE is_locked = 1
+                      AND id IN (
+                          SELECT DISTINCT ri.purchase_item_id
+                          FROM reconciliation_items ri
+                          WHERE ri.session_id = @SessionId
+                            AND ri.purchase_item_id IS NOT NULL
+                            AND ri.match_status IN ('MATCHED', 'MATCHED_TOLERANCE')
+                      )
+                      AND NOT EXISTS (
+                          SELECT 1
+                          FROM reconciliation_items ri2
+                          INNER JOIN reconciliation_sessions rs2 ON rs2.id = ri2.session_id
+                          WHERE ri2.purchase_item_id = purchase_items.id
+                            AND rs2.status = 'CONFIRMED'
+                            AND rs2.id != @SessionId
+                            AND ri2.match_status IN ('MATCHED', 'MATCHED_TOLERANCE')
+                      );
+                    """,
+                    new { SessionId = sessionId, Now = now },
+                    transaction: tx,
+                    cancellationToken: ct));
 
-        await tx.CommitAsync(ct);
-        return unlocked;
+            if (ownsTx) await tx.CommitAsync(ct);
+            return unlocked;
+        }
+        catch
+        {
+            if (ownsTx) { try { await tx.RollbackAsync(CancellationToken.None); } catch { } }
+            throw;
+        }
+        finally
+        {
+            if (ownsTx) await tx.DisposeAsync();
+        }
     }
 
     public async Task<IReadOnlyList<ReconciliationItemHistoryView>> GetSessionItemsAsync(

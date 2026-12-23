@@ -327,10 +327,16 @@ public sealed partial class SqliteBackupService : IBackupService
             throw new FileNotFoundException("指定的备份文件不存在。", fullBackupPath);
         }
 
-        // 1. 先校验目标备份完整性，防止用损坏文件覆盖主库
-        await VerifyIntegrityAsync(fullBackupPath, ct);
-
         string dbPath = _connectionFactory.DatabasePath;
+        if (string.Equals(fullBackupPath, Path.GetFullPath(dbPath), StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidOperationException("禁止将当前正在使用的活动数据库作为备份源恢复到自身。");
+        }
+
+        // 1. 先校验目标备份完整性与 FinTally 库结构/架构版本，防止用空文件、无关库或未来版本库覆盖主库
+        await VerifyIntegrityAsync(fullBackupPath, ct);
+        await VerifyFinTallySchemaAndVersionAsync(fullBackupPath, ct);
+
         string dbDir = Path.GetDirectoryName(dbPath) ?? AppContext.BaseDirectory;
         Directory.CreateDirectory(dbDir);
 
@@ -343,20 +349,30 @@ public sealed partial class SqliteBackupService : IBackupService
             ClearReadOnlyAttribute(stagingPath);
             await VerifyIntegrityAsync(stagingPath, ct);
 
-            // 3. 对当前在线主库创建保护性快照（同时把原备份路径加入豁免保护）
+            // 3. 对当前在线主库创建保护性快照（同时把原备份路径加入豁免保护）并尽量截断刷盘 WAL
             if (File.Exists(dbPath))
             {
                 await CreateOnlineBackupInternalAsync("PreRestoreSafety", protectedFilePath: fullBackupPath, ct);
+                try
+                {
+                    await using SqliteConnection ckptConn = await _connectionFactory.OpenConnectionAsync(ct);
+                    await using SqliteCommand ckptCmd = ckptConn.CreateCommand();
+                    ckptCmd.CommandText = "PRAGMA wal_checkpoint(TRUNCATE);";
+                    await ckptCmd.ExecuteNonQueryAsync(ct);
+                }
+                catch
+                {
+                    // 若存在未决读事务则忽略检查点失败，继续以安全快照兜底
+                }
             }
 
-            // 4. 释放连接池并带重试清理 WAL/SHM 附属文件，最后原子移动替换主库
+            // 4. 释放连接池，原子替换主库后清理残留 WAL/SHM 附属文件
             SqliteConnection.ClearAllPools();
-            await DeleteFileWithRetryAsync(dbPath + "-wal", ct);
-            await DeleteFileWithRetryAsync(dbPath + "-shm", ct);
-
             ClearReadOnlyAttribute(dbPath);
             MoveFileWithRetry(stagingPath, dbPath);
             ClearReadOnlyAttribute(dbPath);
+            await DeleteFileWithRetryAsync(dbPath + "-wal", ct);
+            await DeleteFileWithRetryAsync(dbPath + "-shm", ct);
 
             // 5. 校验恢复后的主库完整性并确保 WAL 模式生效
             await VerifyIntegrityAsync(dbPath, ct);
@@ -367,7 +383,7 @@ public sealed partial class SqliteBackupService : IBackupService
                 await walCmd.ExecuteNonQueryAsync(ct);
             }
 
-            // 6. 自动补跑增量 Schema 迁移（确保恢复旧版历史备份后，超过 2 位小数的既有数据同样一律四舍五入归整）
+            // 6. 自动补跑增量 Schema 迁移（确保恢复旧版历史备份后自动升级至当前版本）
             await new SqliteDatabaseInitializer(_connectionFactory).InitializeAsync(ct);
         }
         finally
@@ -384,6 +400,40 @@ public sealed partial class SqliteBackupService : IBackupService
                     // 忽略临时文件清理失败
                 }
             }
+        }
+    }
+
+    private static async Task VerifyFinTallySchemaAndVersionAsync(string dbFilePath, CancellationToken ct)
+    {
+        var builder = new SqliteConnectionStringBuilder
+        {
+            DataSource = dbFilePath,
+            Mode = SqliteOpenMode.ReadOnly,
+            Pooling = false
+        };
+
+        await using var conn = new SqliteConnection(builder.ToString());
+        await conn.OpenAsync(ct);
+
+        int userVersion;
+        await using (SqliteCommand verCmd = conn.CreateCommand())
+        {
+            verCmd.CommandText = "PRAGMA user_version;";
+            userVersion = Convert.ToInt32(await verCmd.ExecuteScalarAsync(ct));
+        }
+
+        if (userVersion < 1 || userVersion > SqliteDatabaseInitializer.CurrentSchemaVersion)
+        {
+            throw new InvalidOperationException(
+                $"备份文件架构版本（v{userVersion}）不受当前程序支持（支持范围：v1 ~ v{SqliteDatabaseInitializer.CurrentSchemaVersion}）。");
+        }
+
+        await using SqliteCommand tblCmd = conn.CreateCommand();
+        tblCmd.CommandText = "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name IN ('app_settings', 'suppliers', 'purchase_items');";
+        long requiredCount = Convert.ToInt64(await tblCmd.ExecuteScalarAsync(ct));
+        if (requiredCount < 3)
+        {
+            throw new InvalidOperationException("所选文件不是有效的 FinTally 账套数据库（缺少核心数据表）。");
         }
     }
 

@@ -33,7 +33,7 @@ public interface ISqliteConnectionFactory
     Task<SqliteDbSession> AcquireSessionAsync(CancellationToken ct = default);
 }
 
-public sealed class SqliteConnectionFactory : ISqliteConnectionFactory, IUnitOfWork
+public sealed class SqliteConnectionFactory : ISqliteConnectionFactory, IUnitOfWork, IDisposable
 {
     private sealed class AmbientTransactionContext(SqliteConnection connection, SqliteTransaction transaction)
     {
@@ -41,8 +41,9 @@ public sealed class SqliteConnectionFactory : ISqliteConnectionFactory, IUnitOfW
         public SqliteTransaction Transaction { get; } = transaction;
     }
 
-    private static readonly AsyncLocal<AmbientTransactionContext?> Ambient = new();
+    private readonly AsyncLocal<AmbientTransactionContext?> _ambient = new();
     private readonly string _connectionString;
+    private bool _disposed;
 
     public string DatabasePath { get; }
 
@@ -74,26 +75,35 @@ public sealed class SqliteConnectionFactory : ISqliteConnectionFactory, IUnitOfW
     public async Task<SqliteConnection> OpenConnectionAsync(CancellationToken ct = default)
     {
         var conn = new SqliteConnection(_connectionString);
-        await conn.OpenAsync(ct);
+        try
+        {
+            await conn.OpenAsync(ct);
 
-        // 连接级轻量 PRAGMA（WAL 模式已在 SqliteDatabaseInitializer 中一次性写入库头，避免每次签出触发写探测锁）
-        await using SqliteCommand pragmaCmd = conn.CreateCommand();
-        pragmaCmd.CommandText = """
-            PRAGMA foreign_keys = ON;
-            PRAGMA busy_timeout = 5000;
-            PRAGMA synchronous = FULL;
-            PRAGMA cache_size = -65536;
-            PRAGMA temp_store = MEMORY;
-            PRAGMA mmap_size = 268435456;
-            """;
-        await pragmaCmd.ExecuteNonQueryAsync(ct);
+            // 连接级轻量 PRAGMA（WAL 模式已在 SqliteDatabaseInitializer 中一次性写入库头，避免每次签出触发写探测锁）
+            await using SqliteCommand pragmaCmd = conn.CreateCommand();
+            pragmaCmd.CommandText = """
+                PRAGMA foreign_keys = ON;
+                PRAGMA busy_timeout = 5000;
+                PRAGMA synchronous = FULL;
+                PRAGMA journal_size_limit = 67108864;
+                PRAGMA cache_size = -65536;
+                PRAGMA temp_store = MEMORY;
+                PRAGMA mmap_size = 268435456;
+                """;
+            await pragmaCmd.ExecuteNonQueryAsync(ct);
 
-        return conn;
+            return conn;
+        }
+        catch
+        {
+            await conn.DisposeAsync();
+            throw;
+        }
     }
 
     public async Task<SqliteDbSession> AcquireSessionAsync(CancellationToken ct = default)
     {
-        AmbientTransactionContext? ambient = Ambient.Value;
+        AmbientTransactionContext? ambient = _ambient.Value;
         if (ambient is not null)
         {
             return new SqliteDbSession(ambient.Connection, ambient.Transaction, ownsConnection: false);
@@ -115,14 +125,14 @@ public sealed class SqliteConnectionFactory : ISqliteConnectionFactory, IUnitOfW
     public async Task<T> ExecuteInTransactionAsync<T>(Func<CancellationToken, Task<T>> action, CancellationToken ct = default)
     {
         // 支持嵌套调用：若已处于外层活跃事务，直接复用外层事务
-        if (Ambient.Value is not null)
+        if (_ambient.Value is not null)
         {
             return await action(ct);
         }
 
         await using SqliteConnection conn = await OpenConnectionAsync(ct);
-        await using var tx = (SqliteTransaction)await conn.BeginTransactionAsync(ct);
-        Ambient.Value = new AmbientTransactionContext(conn, tx);
+        await using var tx = conn.BeginTransaction(deferred: false); // BEGIN IMMEDIATE 提前取得写锁，避免并发升级绕过 busy_timeout
+        _ambient.Value = new AmbientTransactionContext(conn, tx);
 
         try
         {
@@ -145,7 +155,32 @@ public sealed class SqliteConnectionFactory : ISqliteConnectionFactory, IUnitOfW
         }
         finally
         {
-            Ambient.Value = null;
+            _ambient.Value = null;
+        }
+    }
+
+    public void Dispose()
+    {
+        if (_disposed) return;
+        _disposed = true;
+        try
+        {
+            if (File.Exists(DatabasePath))
+            {
+                using var conn = new SqliteConnection(_connectionString);
+                conn.Open();
+                using SqliteCommand cmd = conn.CreateCommand();
+                cmd.CommandText = "PRAGMA wal_checkpoint(TRUNCATE); PRAGMA optimize;";
+                cmd.ExecuteNonQuery();
+            }
+        }
+        catch
+        {
+            // 退出阶段忽略瞬态锁或已删除临时库异常
+        }
+        finally
+        {
+            SqliteConnection.ClearAllPools();
         }
     }
 }

@@ -32,13 +32,13 @@ public sealed class SupplierRepository : ISupplierRepository
                 SELECT s.id AS Id, s.supplier_code AS SupplierCode, s.canonical_name AS CanonicalName,
                        s.is_active AS IsActive, s.created_at AS CreatedAt
                 FROM suppliers s
-                WHERE s.canonical_name = @Name
+                WHERE s.canonical_name = @Name COLLATE NOCASE
                 UNION ALL
                 SELECT s.id AS Id, s.supplier_code AS SupplierCode, s.canonical_name AS CanonicalName,
                        s.is_active AS IsActive, s.created_at AS CreatedAt
                 FROM supplier_aliases a
                 INNER JOIN suppliers s ON s.id = a.supplier_id
-                WHERE a.alias_name = @Name
+                WHERE a.alias_name = @Name COLLATE NOCASE
                 LIMIT 1;
                 """,
                 new { Name = normalized },
@@ -102,9 +102,26 @@ public sealed class SupplierRepository : ISupplierRepository
 
         await using SqliteDbSession session = await _connectionFactory.AcquireSessionAsync(ct);
 
+        long? canonicalOwner = await session.Connection.ExecuteScalarAsync<long?>(
+            new CommandDefinition(
+                "SELECT id FROM suppliers WHERE canonical_name = @AliasName COLLATE NOCASE;",
+                new { AliasName = normalized },
+                transaction: session.Transaction,
+                cancellationToken: ct));
+
+        if (canonicalOwner.HasValue)
+        {
+            if (canonicalOwner.Value == supplierId)
+            {
+                throw new InvalidOperationException($"「{normalized}」已是该供应商的标准全称，无需重复绑定为简称。");
+            }
+
+            throw new InvalidOperationException($"「{normalized}」已是另一供应商（ID={canonicalOwner.Value}）的标准全称，如需归并请使用「合并重复供应商」功能。");
+        }
+
         long? existingOwner = await session.Connection.ExecuteScalarAsync<long?>(
             new CommandDefinition(
-                "SELECT supplier_id FROM supplier_aliases WHERE alias_name = @AliasName;",
+                "SELECT supplier_id FROM supplier_aliases WHERE alias_name = @AliasName COLLATE NOCASE;",
                 new { AliasName = normalized },
                 transaction: session.Transaction,
                 cancellationToken: ct));
@@ -138,11 +155,12 @@ public sealed class SupplierRepository : ISupplierRepository
             return;
         }
 
-        await using SqliteConnection conn = await _connectionFactory.OpenConnectionAsync(ct);
-        await conn.ExecuteAsync(
+        await using SqliteDbSession session = await _connectionFactory.AcquireSessionAsync(ct);
+        await session.Connection.ExecuteAsync(
             new CommandDefinition(
-                "DELETE FROM supplier_aliases WHERE supplier_id = @SupplierId AND alias_name = @AliasName;",
+                "DELETE FROM supplier_aliases WHERE supplier_id = @SupplierId AND alias_name = @AliasName COLLATE NOCASE;",
                 new { SupplierId = supplierId, AliasName = normalized },
+                transaction: session.Transaction,
                 cancellationToken: ct));
     }
 
@@ -156,7 +174,7 @@ public sealed class SupplierRepository : ISupplierRepository
         await using SqliteDbSession session = await _connectionFactory.AcquireSessionAsync(ct);
         SqliteConnection conn = session.Connection;
         bool ownsTx = session.Transaction is null;
-        SqliteTransaction tx = session.Transaction ?? (SqliteTransaction)await conn.BeginTransactionAsync(ct);
+        SqliteTransaction tx = session.Transaction ?? conn.BeginTransaction(deferred: false);
 
         try
         {
@@ -184,6 +202,37 @@ public sealed class SupplierRepository : ISupplierRepository
                     transaction: tx,
                     cancellationToken: ct));
 
+            // 同步刷新被迁移单据的采购明细内容指纹，防止重导历史文件时因供应商全称变化误报冲突
+            var migratedItems = (await conn.QueryAsync<(long Id, string DocDate, string? WarehouseName, string MaterialName, string Spec, string Unit, long QuantityScaled6, long? DeliveryWeightScaled6, string RefDocNo, string? Remark)>(
+                new CommandDefinition(
+                    """
+                    SELECT pi.id, pv.doc_date, pi.warehouse_name, pi.material_name, pi.spec, pi.unit,
+                           pi.quantity_scaled6, pi.delivery_weight_scaled6, pi.ref_doc_no, pi.remark
+                    FROM purchase_items pi
+                    INNER JOIN purchase_vouchers pv ON pv.id = pi.voucher_id
+                    WHERE pv.supplier_id = @TargetId AND pi.content_fingerprint IS NOT NULL;
+                    """,
+                    new { TargetId = targetSupplierId },
+                    transaction: tx,
+                    cancellationToken: ct))).ToList();
+
+            if (migratedItems.Count > 0)
+            {
+                await using SqliteCommand fpCmd = conn.CreateCommand();
+                fpCmd.Transaction = tx;
+                fpCmd.CommandText = "UPDATE purchase_items SET content_fingerprint = @fp WHERE id = @id AND content_fingerprint != @fp;";
+                SqliteParameter pFp = fpCmd.Parameters.Add("@fp", SqliteType.Text);
+                SqliteParameter pId = fpCmd.Parameters.Add("@id", SqliteType.Integer);
+                foreach (var it in migratedItems)
+                {
+                    pFp.Value = TextNormalizer.BuildPurchaseContentFingerprint(
+                        it.DocDate, targetName, it.WarehouseName, it.MaterialName, it.Spec,
+                        it.Unit, it.QuantityScaled6, it.DeliveryWeightScaled6, it.RefDocNo, it.Remark);
+                    pId.Value = it.Id;
+                    await fpCmd.ExecuteNonQueryAsync(ct);
+                }
+            }
+
             // 将被合并的源供应商名称自动注册为目标供应商的简称别名（若不与全称冲突）
             if (!string.Equals(sourceName, targetName, StringComparison.OrdinalIgnoreCase))
             {
@@ -202,7 +251,7 @@ public sealed class SupplierRepository : ISupplierRepository
         }
         catch
         {
-            if (ownsTx) await tx.RollbackAsync(CancellationToken.None);
+            if (ownsTx) { try { await tx.RollbackAsync(CancellationToken.None); } catch { } }
             throw;
         }
         finally

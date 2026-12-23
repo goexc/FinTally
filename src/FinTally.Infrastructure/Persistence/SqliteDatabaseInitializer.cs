@@ -13,7 +13,7 @@ namespace FinTally.Infrastructure.Persistence;
 /// </summary>
 public sealed class SqliteDatabaseInitializer : IDatabaseInitializer
 {
-    public const int CurrentSchemaVersion = 5;
+    public const int CurrentSchemaVersion = 6;
     private readonly ISqliteConnectionFactory _connectionFactory;
 
     public SqliteDatabaseInitializer(ISqliteConnectionFactory connectionFactory)
@@ -25,59 +25,82 @@ public sealed class SqliteDatabaseInitializer : IDatabaseInitializer
     {
         await using SqliteConnection conn = await _connectionFactory.OpenConnectionAsync(ct);
         await conn.ExecuteAsync("PRAGMA journal_mode = WAL;");
-        int currentVersion = await conn.ExecuteScalarAsync<int>("PRAGMA user_version;");
+        await conn.ExecuteAsync("PRAGMA journal_size_limit = 67108864;");
 
-        if (currentVersion >= CurrentSchemaVersion)
+        int fastVersion = await conn.ExecuteScalarAsync<int>("PRAGMA user_version;");
+        if (fastVersion >= CurrentSchemaVersion)
         {
             return;
         }
 
-        await using var tx = (SqliteTransaction)await conn.BeginTransactionAsync(ct);
-
-        if (currentVersion < 1)
+        // SQLite 重建含外键被引用的主表（v6）前，必须在事务外关闭 foreign_keys 检查
+        await conn.ExecuteAsync("PRAGMA foreign_keys = OFF;");
+        try
         {
-            await conn.ExecuteAsync(InitialSchemaSql, transaction: tx);
-            string now = SqliteEnumMapper.NowIso();
-            await conn.ExecuteAsync(
-                """
-                INSERT OR IGNORE INTO app_settings (setting_key, setting_value, updated_at) VALUES
-                    ('tolerance_amount_scaled4', '0', @Now),
-                    ('auto_backup_before_import', 'true', @Now),
-                    ('max_backup_retention', '30', @Now),
-                    ('tray_minimize_on_close', 'true', @Now),
-                    ('tray_minimize_on_minimize', 'false', @Now),
-                    ('auto_open_exported_file', 'true', @Now);
-                """,
-                new { Now = now },
-                tx);
-            await conn.ExecuteAsync("PRAGMA user_version = 1;", transaction: tx);
-        }
+            await using var tx = conn.BeginTransaction(deferred: false); // BEGIN IMMEDIATE 防止双启动并发迁移竞态
+            int currentVersion = await conn.ExecuteScalarAsync<int>("PRAGMA user_version;", transaction: tx);
 
-        if (currentVersion < 2)
+            if (currentVersion >= CurrentSchemaVersion)
+            {
+                await tx.CommitAsync(ct);
+                return;
+            }
+
+            if (currentVersion < 1)
+            {
+                await conn.ExecuteAsync(InitialSchemaSql, transaction: tx);
+                string now = SqliteEnumMapper.NowIso();
+                await conn.ExecuteAsync(
+                    """
+                    INSERT OR IGNORE INTO app_settings (setting_key, setting_value, updated_at) VALUES
+                        ('tolerance_amount_scaled4', '0', @Now),
+                        ('auto_backup_before_import', 'true', @Now),
+                        ('max_backup_retention', '30', @Now),
+                        ('tray_minimize_on_close', 'true', @Now),
+                        ('tray_minimize_on_minimize', 'false', @Now),
+                        ('auto_open_exported_file', 'true', @Now);
+                    """,
+                    new { Now = now },
+                    tx);
+                await conn.ExecuteAsync("PRAGMA user_version = 1;", transaction: tx);
+            }
+
+            if (currentVersion < 2)
+            {
+                await conn.ExecuteAsync(MigrationV2Sql, transaction: tx);
+                await conn.ExecuteAsync("PRAGMA user_version = 2;", transaction: tx);
+            }
+
+            if (currentVersion < 3)
+            {
+                await conn.ExecuteAsync(MigrationV3Sql, transaction: tx);
+                await conn.ExecuteAsync("PRAGMA user_version = 3;", transaction: tx);
+            }
+
+            if (currentVersion < 4)
+            {
+                await conn.ExecuteAsync(MigrationV4Sql, transaction: tx);
+                await conn.ExecuteAsync("PRAGMA user_version = 4;", transaction: tx);
+            }
+
+            if (currentVersion < 5)
+            {
+                await MigrateToV5TwoDecimalPrecisionAsync(conn, tx, ct);
+                await conn.ExecuteAsync("PRAGMA user_version = 5;", transaction: tx);
+            }
+
+            if (currentVersion < 6)
+            {
+                await conn.ExecuteAsync(MigrationV6Sql, transaction: tx);
+                await conn.ExecuteAsync("PRAGMA user_version = 6;", transaction: tx);
+            }
+
+            await tx.CommitAsync(ct);
+        }
+        finally
         {
-            await conn.ExecuteAsync(MigrationV2Sql, transaction: tx);
-            await conn.ExecuteAsync("PRAGMA user_version = 2;", transaction: tx);
+            await conn.ExecuteAsync("PRAGMA foreign_keys = ON;");
         }
-
-        if (currentVersion < 3)
-        {
-            await conn.ExecuteAsync(MigrationV3Sql, transaction: tx);
-            await conn.ExecuteAsync("PRAGMA user_version = 3;", transaction: tx);
-        }
-
-        if (currentVersion < 4)
-        {
-            await conn.ExecuteAsync(MigrationV4Sql, transaction: tx);
-            await conn.ExecuteAsync("PRAGMA user_version = 4;", transaction: tx);
-        }
-
-        if (currentVersion < 5)
-        {
-            await MigrateToV5TwoDecimalPrecisionAsync(conn, tx, ct);
-            await conn.ExecuteAsync("PRAGMA user_version = 5;", transaction: tx);
-        }
-
-        await tx.CommitAsync(ct);
     }
 
     /// <summary>
@@ -675,6 +698,152 @@ public sealed class SqliteDatabaseInitializer : IDatabaseInitializer
         public long SupplierGrossTotalScaled4 { get; set; }
         public long DiffGrossTotalScaled4 { get; set; }
     }
+
+    /// <summary>
+    /// Schema v6 迁移：
+    /// 1. 重建 purchase_items 扩展 calc_status CHECK 约束，新增 PRICING_MODE_MISMATCH（计价模式冲突阻断核算）；
+    /// 2. 重建 reconciliation_items 将 purchase_item_id 外键改为 ON DELETE SET NULL（允许撤销仅进入过对账草稿的未锁定批次）；
+    /// 3. 补齐 9 个核心外键与高频查询索引，消除大表全扫描与 O(N×M) 级联删除。
+    /// </summary>
+    private const string MigrationV6Sql = """
+        DROP TRIGGER IF EXISTS trg_purchase_items_fts_ai;
+        DROP TRIGGER IF EXISTS trg_purchase_items_fts_ad;
+        DROP TRIGGER IF EXISTS trg_purchase_items_fts_au;
+
+        CREATE TABLE purchase_items_v6 (
+            id                          INTEGER PRIMARY KEY AUTOINCREMENT,
+            voucher_id                  INTEGER NOT NULL REFERENCES purchase_vouchers(id) ON DELETE CASCADE,
+            import_batch_id             INTEGER NOT NULL REFERENCES import_batches(id),
+            line_order                  INTEGER NOT NULL,
+            source_row_no               INTEGER NOT NULL,
+            warehouse_name              TEXT,
+            material_name               TEXT NOT NULL,
+            spec                        TEXT NOT NULL DEFAULT '',
+            unit                        TEXT NOT NULL DEFAULT '件',
+            quantity_scaled6            INTEGER NOT NULL,
+            delivery_weight_scaled6     INTEGER,
+            ref_doc_no                  TEXT NOT NULL DEFAULT '',
+            ref_year_month              TEXT,
+            remark                      TEXT,
+            business_key                TEXT NOT NULL UNIQUE,
+            content_fingerprint         TEXT NOT NULL,
+            calc_status                 TEXT NOT NULL DEFAULT 'PENDING'
+                                        CHECK (calc_status IN ('PENDING','CALCULATED','MISSING_MATERIAL','MISSING_PRICE','MISSING_WEIGHT','NO_VALID_PRICE','CONFLICT_PRICE','PRICING_MODE_MISMATCH')),
+            reconcile_status            TEXT NOT NULL DEFAULT 'UNRECONCILED'
+                                        CHECK (reconcile_status IN ('UNRECONCILED','MATCHED','MATCHED_TOLERANCE','DISCREPANCY')),
+            is_locked                   INTEGER NOT NULL DEFAULT 0,
+            created_at                  TEXT NOT NULL,
+            updated_at                  TEXT NOT NULL,
+            last_updated_batch_id       INTEGER REFERENCES import_batches(id),
+            pricing_mode                TEXT CHECK (pricing_mode IS NULL OR pricing_mode IN ('WEIGHT_CAPPED_KG', 'FIXED_UNIT_PRICE'))
+        );
+
+        INSERT INTO purchase_items_v6 (
+            id, voucher_id, import_batch_id, line_order, source_row_no, warehouse_name,
+            material_name, spec, unit, quantity_scaled6, delivery_weight_scaled6, ref_doc_no,
+            ref_year_month, remark, business_key, content_fingerprint, calc_status, reconcile_status,
+            is_locked, created_at, updated_at, last_updated_batch_id, pricing_mode
+        )
+        SELECT
+            id, voucher_id, import_batch_id, line_order, source_row_no, warehouse_name,
+            material_name, spec, unit, quantity_scaled6, delivery_weight_scaled6, ref_doc_no,
+            ref_year_month, remark, business_key, content_fingerprint, calc_status, reconcile_status,
+            is_locked, created_at, updated_at, last_updated_batch_id, pricing_mode
+        FROM purchase_items;
+
+        DROP TABLE purchase_items;
+        ALTER TABLE purchase_items_v6 RENAME TO purchase_items;
+
+        CREATE INDEX IF NOT EXISTS idx_items_voucher             ON purchase_items (voucher_id, line_order);
+        CREATE INDEX IF NOT EXISTS idx_items_batch               ON purchase_items (import_batch_id);
+        CREATE INDEX IF NOT EXISTS idx_items_spec                ON purchase_items (spec);
+        CREATE INDEX IF NOT EXISTS idx_items_ref_month           ON purchase_items (ref_year_month);
+        CREATE INDEX IF NOT EXISTS idx_items_calc_status         ON purchase_items (calc_status);
+        CREATE INDEX IF NOT EXISTS idx_items_last_updated_batch  ON purchase_items (last_updated_batch_id);
+        CREATE INDEX IF NOT EXISTS idx_items_voucher_calc_batch  ON purchase_items (voucher_id, calc_status, import_batch_id);
+        CREATE INDEX IF NOT EXISTS idx_items_reconcile_status    ON purchase_items (reconcile_status, is_locked);
+
+        INSERT INTO purchase_items_fts(purchase_items_fts) VALUES('rebuild');
+
+        CREATE TRIGGER IF NOT EXISTS trg_purchase_items_fts_ai
+        AFTER INSERT ON purchase_items
+        BEGIN
+            INSERT INTO purchase_items_fts(rowid, ref_doc_no, material_name, spec)
+            VALUES (NEW.id, NEW.ref_doc_no, NEW.material_name, NEW.spec);
+        END;
+
+        CREATE TRIGGER IF NOT EXISTS trg_purchase_items_fts_ad
+        AFTER DELETE ON purchase_items
+        BEGIN
+            INSERT INTO purchase_items_fts(purchase_items_fts, rowid, ref_doc_no, material_name, spec)
+            VALUES ('delete', OLD.id, OLD.ref_doc_no, OLD.material_name, OLD.spec);
+        END;
+
+        CREATE TRIGGER IF NOT EXISTS trg_purchase_items_fts_au
+        AFTER UPDATE OF ref_doc_no, material_name, spec ON purchase_items
+        BEGIN
+            INSERT INTO purchase_items_fts(purchase_items_fts, rowid, ref_doc_no, material_name, spec)
+            VALUES ('delete', OLD.id, OLD.ref_doc_no, OLD.material_name, OLD.spec);
+            INSERT INTO purchase_items_fts(rowid, ref_doc_no, material_name, spec)
+            VALUES (NEW.id, NEW.ref_doc_no, NEW.material_name, NEW.spec);
+        END;
+
+        CREATE TABLE reconciliation_items_v6 (
+            id                          INTEGER PRIMARY KEY AUTOINCREMENT,
+            session_id                  INTEGER NOT NULL REFERENCES reconciliation_sessions(id) ON DELETE CASCADE,
+            match_type                  TEXT NOT NULL CHECK (match_type IN ('EXACT_KEY','FALLBACK_KEY','UNMATCHED')),
+            match_status                TEXT NOT NULL CHECK (match_status IN (
+                                            'MATCHED','MATCHED_TOLERANCE','QTY_DIFF','WEIGHT_DIFF',
+                                            'DEVIATION_DIFF','PRICE_OR_AMOUNT_DIFF','SUPPLIER_ONLY','INTERNAL_ONLY','DUPLICATE_IN_FILE'
+                                        )),
+            purchase_item_id            INTEGER REFERENCES purchase_items(id) ON DELETE SET NULL,
+            supplier_row_no             INTEGER,
+            business_key                TEXT,
+            doc_no                      TEXT,
+            ref_doc_no                  TEXT,
+            material_name               TEXT,
+            spec                        TEXT,
+            internal_qty_scaled6        INTEGER,
+            supplier_qty_scaled6        INTEGER,
+            internal_weight_scaled6     INTEGER,
+            supplier_weight_scaled6     INTEGER,
+            internal_gross_scaled4      INTEGER,
+            supplier_gross_scaled4      INTEGER,
+            diff_gross_scaled4          INTEGER,
+            diff_summary                TEXT,
+            detail_json                 TEXT,
+            resolution_note             TEXT
+        );
+
+        INSERT INTO reconciliation_items_v6 (
+            id, session_id, match_type, match_status, purchase_item_id, supplier_row_no,
+            business_key, doc_no, ref_doc_no, material_name, spec, internal_qty_scaled6,
+            supplier_qty_scaled6, internal_weight_scaled6, supplier_weight_scaled6,
+            internal_gross_scaled4, supplier_gross_scaled4, diff_gross_scaled4,
+            diff_summary, detail_json, resolution_note
+        )
+        SELECT
+            id, session_id, match_type, match_status, purchase_item_id, supplier_row_no,
+            business_key, doc_no, ref_doc_no, material_name, spec, internal_qty_scaled6,
+            supplier_qty_scaled6, internal_weight_scaled6, supplier_weight_scaled6,
+            internal_gross_scaled4, supplier_gross_scaled4, diff_gross_scaled4,
+            diff_summary, detail_json, resolution_note
+        FROM reconciliation_items;
+
+        DROP TABLE reconciliation_items;
+        ALTER TABLE reconciliation_items_v6 RENAME TO reconciliation_items;
+
+        CREATE INDEX IF NOT EXISTS idx_recon_items_session          ON reconciliation_items (session_id, match_status);
+        CREATE INDEX IF NOT EXISTS idx_recon_items_purchase_item    ON reconciliation_items (purchase_item_id);
+        CREATE INDEX IF NOT EXISTS idx_revisions_item               ON purchase_item_revisions (purchase_item_id);
+        CREATE INDEX IF NOT EXISTS idx_calc_price_rule              ON purchase_calculations (price_rule_id);
+        CREATE INDEX IF NOT EXISTS idx_price_rules_material         ON material_price_rules (material_id, is_voided);
+        CREATE INDEX IF NOT EXISTS idx_price_rules_batch            ON material_price_rules (import_batch_id);
+        CREATE INDEX IF NOT EXISTS idx_vouchers_date_docno          ON purchase_vouchers (doc_date DESC, doc_no DESC, id);
+        CREATE INDEX IF NOT EXISTS idx_vouchers_supplier_date_docno ON purchase_vouchers (supplier_id, doc_date DESC, doc_no DESC, id);
+        CREATE INDEX IF NOT EXISTS idx_supplier_aliases_supplier    ON supplier_aliases (supplier_id);
+        CREATE INDEX IF NOT EXISTS idx_recon_sessions_supplier      ON reconciliation_sessions (supplier_id);
+        """;
 
     private const string MigrationV4Sql = """
         ALTER TABLE purchase_items ADD COLUMN pricing_mode TEXT

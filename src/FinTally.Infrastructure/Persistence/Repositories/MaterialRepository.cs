@@ -232,59 +232,12 @@ public sealed class MaterialRepository : IMaterialRepository
     public async Task<bool> UpdatePriceRuleAsync(MaterialPriceRuleUpdateRequest request, CancellationToken ct = default)
     {
         await using SqliteDbSession session = await _connectionFactory.AcquireSessionAsync(ct);
-        long lockedRef = await session.Connection.ExecuteScalarAsync<long>(
-            new CommandDefinition(
-                """
-                SELECT COUNT(*)
-                FROM purchase_calculations pc
-                INNER JOIN purchase_items pi ON pi.id = pc.purchase_item_id
-                WHERE pc.price_rule_id = @RuleId AND pi.is_locked = 1;
-                """,
-                new { request.RuleId },
-                transaction: session.Transaction,
-                cancellationToken: ct));
-
-        if (lockedRef > 0)
+        SqliteConnection conn = session.Connection;
+        bool ownsTx = session.Transaction is null;
+        SqliteTransaction tx = session.Transaction ?? conn.BeginTransaction(deferred: false);
+        try
         {
-            throw new InvalidOperationException($"该价格规则已被 {lockedRef} 条已核销锁定的历史账目引用，禁止直接修改！请新增新区间版本或先反核销。");
-        }
-
-        int rows = await session.Connection.ExecuteAsync(
-            new CommandDefinition(
-                """
-                UPDATE material_price_rules
-                SET pricing_mode = @Mode,
-                    drawing_weight_scaled6 = @DrawW,
-                    unit_price_scaled6 = @Price,
-                    tax_rate_scaled6 = @Tax,
-                    effective_from = @EffFrom,
-                    effective_to = @EffTo,
-                    price_remark = @Remark
-                WHERE id = @RuleId;
-                """,
-                new
-                {
-                    request.RuleId,
-                    Mode = SqliteEnumMapper.ToDb(request.PricingMode),
-                    DrawW = FinanceMath.ToScaled6(request.DrawingWeight),
-                    Price = FinanceMath.ToScaled6Nullable(request.UnitPrice),
-                    Tax = FinanceMath.ToScaled6TaxRate(request.TaxRate),
-                    EffFrom = SqliteEnumMapper.ToDbDate(request.EffectiveFrom),
-                    EffTo = SqliteEnumMapper.ToDbDate(request.EffectiveTo),
-                    Remark = request.PriceRemark
-                },
-                transaction: session.Transaction,
-                cancellationToken: ct));
-
-        return rows > 0;
-    }
-
-    public async Task<bool> SetPriceRuleVoidedAsync(long ruleId, bool isVoided, CancellationToken ct = default)
-    {
-        await using SqliteDbSession session = await _connectionFactory.AcquireSessionAsync(ct);
-        if (isVoided)
-        {
-            long lockedRef = await session.Connection.ExecuteScalarAsync<long>(
+            long lockedRef = await conn.ExecuteScalarAsync<long>(
                 new CommandDefinition(
                     """
                     SELECT COUNT(*)
@@ -292,48 +245,143 @@ public sealed class MaterialRepository : IMaterialRepository
                     INNER JOIN purchase_items pi ON pi.id = pc.purchase_item_id
                     WHERE pc.price_rule_id = @RuleId AND pi.is_locked = 1;
                     """,
-                    new { RuleId = ruleId },
-                    transaction: session.Transaction,
+                    new { request.RuleId },
+                    transaction: tx,
                     cancellationToken: ct));
+
             if (lockedRef > 0)
             {
-                throw new InvalidOperationException($"该价格规则已被 {lockedRef} 条已核销锁定明细引用，禁止作废。");
+                throw new InvalidOperationException($"该价格规则已被 {lockedRef} 条已核销锁定的历史账目引用，禁止直接修改！请新增新区间版本或先反核销。");
             }
+
+            int rows = await conn.ExecuteAsync(
+                new CommandDefinition(
+                    """
+                    UPDATE material_price_rules
+                    SET pricing_mode = @Mode,
+                        drawing_weight_scaled6 = @DrawW,
+                        unit_price_scaled6 = @Price,
+                        tax_rate_scaled6 = @Tax,
+                        effective_from = @EffFrom,
+                        effective_to = @EffTo,
+                        price_remark = @Remark
+                    WHERE id = @RuleId;
+                    """,
+                    new
+                    {
+                        request.RuleId,
+                        Mode = SqliteEnumMapper.ToDb(request.PricingMode),
+                        DrawW = FinanceMath.ToScaled6(request.DrawingWeight),
+                        Price = FinanceMath.ToScaled6Nullable(request.UnitPrice),
+                        Tax = FinanceMath.ToScaled6TaxRate(request.TaxRate),
+                        EffFrom = SqliteEnumMapper.ToDbDate(request.EffectiveFrom),
+                        EffTo = SqliteEnumMapper.ToDbDate(request.EffectiveTo),
+                        Remark = request.PriceRemark
+                    },
+                    transaction: tx,
+                    cancellationToken: ct));
+
+            if (ownsTx) await tx.CommitAsync(ct);
+            return rows > 0;
         }
+        catch
+        {
+            if (ownsTx) { try { await tx.RollbackAsync(CancellationToken.None); } catch { } }
+            throw;
+        }
+        finally
+        {
+            if (ownsTx) await tx.DisposeAsync();
+        }
+    }
 
-        int rows = await session.Connection.ExecuteAsync(
-            new CommandDefinition(
-                "UPDATE material_price_rules SET is_voided = @Voided WHERE id = @RuleId;",
-                new { RuleId = ruleId, Voided = isVoided ? 1 : 0 },
-                transaction: session.Transaction,
-                cancellationToken: ct));
+    public async Task<bool> SetPriceRuleVoidedAsync(long ruleId, bool isVoided, CancellationToken ct = default)
+    {
+        await using SqliteDbSession session = await _connectionFactory.AcquireSessionAsync(ct);
+        SqliteConnection conn = session.Connection;
+        bool ownsTx = session.Transaction is null;
+        SqliteTransaction tx = session.Transaction ?? conn.BeginTransaction(deferred: false);
+        try
+        {
+            if (isVoided)
+            {
+                long lockedRef = await conn.ExecuteScalarAsync<long>(
+                    new CommandDefinition(
+                        """
+                        SELECT COUNT(*)
+                        FROM purchase_calculations pc
+                        INNER JOIN purchase_items pi ON pi.id = pc.purchase_item_id
+                        WHERE pc.price_rule_id = @RuleId AND pi.is_locked = 1;
+                        """,
+                        new { RuleId = ruleId },
+                        transaction: tx,
+                        cancellationToken: ct));
+                if (lockedRef > 0)
+                {
+                    throw new InvalidOperationException($"该价格规则已被 {lockedRef} 条已核销锁定明细引用，禁止作废。");
+                }
+            }
 
-        return rows > 0;
+            int rows = await conn.ExecuteAsync(
+                new CommandDefinition(
+                    "UPDATE material_price_rules SET is_voided = @Voided WHERE id = @RuleId;",
+                    new { RuleId = ruleId, Voided = isVoided ? 1 : 0 },
+                    transaction: tx,
+                    cancellationToken: ct));
+
+            if (ownsTx) await tx.CommitAsync(ct);
+            return rows > 0;
+        }
+        catch
+        {
+            if (ownsTx) { try { await tx.RollbackAsync(CancellationToken.None); } catch { } }
+            throw;
+        }
+        finally
+        {
+            if (ownsTx) await tx.DisposeAsync();
+        }
     }
 
     public async Task<bool> DeletePriceRuleAsync(long ruleId, CancellationToken ct = default)
     {
         await using SqliteDbSession session = await _connectionFactory.AcquireSessionAsync(ct);
-        long refCount = await session.Connection.ExecuteScalarAsync<long>(
-            new CommandDefinition(
-                "SELECT COUNT(*) FROM purchase_calculations WHERE price_rule_id = @RuleId;",
-                new { RuleId = ruleId },
-                transaction: session.Transaction,
-                cancellationToken: ct));
-
-        if (refCount > 0)
+        SqliteConnection conn = session.Connection;
+        bool ownsTx = session.Transaction is null;
+        SqliteTransaction tx = session.Transaction ?? conn.BeginTransaction(deferred: false);
+        try
         {
-            throw new InvalidOperationException($"该价格规则已被 {refCount} 条核算记录引用，禁止物理删除（可改为标记作废）。");
+            long refCount = await conn.ExecuteScalarAsync<long>(
+                new CommandDefinition(
+                    "SELECT COUNT(*) FROM purchase_calculations WHERE price_rule_id = @RuleId;",
+                    new { RuleId = ruleId },
+                    transaction: tx,
+                    cancellationToken: ct));
+
+            if (refCount > 0)
+            {
+                throw new InvalidOperationException($"该价格规则已被 {refCount} 条核算记录引用，禁止物理删除（可改为标记作废）。");
+            }
+
+            int rows = await conn.ExecuteAsync(
+                new CommandDefinition(
+                    "DELETE FROM material_price_rules WHERE id = @RuleId;",
+                    new { RuleId = ruleId },
+                    transaction: tx,
+                    cancellationToken: ct));
+
+            if (ownsTx) await tx.CommitAsync(ct);
+            return rows > 0;
         }
-
-        int rows = await session.Connection.ExecuteAsync(
-            new CommandDefinition(
-                "DELETE FROM material_price_rules WHERE id = @RuleId;",
-                new { RuleId = ruleId },
-                transaction: session.Transaction,
-                cancellationToken: ct));
-
-        return rows > 0;
+        catch
+        {
+            if (ownsTx) { try { await tx.RollbackAsync(CancellationToken.None); } catch { } }
+            throw;
+        }
+        finally
+        {
+            if (ownsTx) await tx.DisposeAsync();
+        }
     }
 
     public async Task<bool> CanRevertMaterialBatchAsync(long batchId, CancellationToken ct = default)
@@ -356,17 +404,40 @@ public sealed class MaterialRepository : IMaterialRepository
 
     public async Task<int> RevertMaterialBatchAsync(long batchId, CancellationToken ct = default)
     {
-        if (!await CanRevertMaterialBatchAsync(batchId, ct))
-        {
-            throw new InvalidOperationException("该物料批次中的价格规则已被财务核算结果引用，禁止撤销整批导入。");
-        }
-
         await using SqliteDbSession session = await _connectionFactory.AcquireSessionAsync(ct);
         SqliteConnection conn = session.Connection;
         bool ownsTx = session.Transaction is null;
-        SqliteTransaction tx = session.Transaction ?? (SqliteTransaction)await conn.BeginTransactionAsync(ct);
+        SqliteTransaction tx = session.Transaction ?? conn.BeginTransaction(deferred: false);
         try
         {
+            string? batchStatus = await conn.ExecuteScalarAsync<string?>(
+                new CommandDefinition("SELECT status FROM import_batches WHERE id = @BatchId;", new { BatchId = batchId }, transaction: tx, cancellationToken: ct));
+            if (batchStatus is null)
+            {
+                throw new InvalidOperationException("指定的物料导入批次不存在。");
+            }
+
+            if (!string.Equals(batchStatus, "ACTIVE", StringComparison.OrdinalIgnoreCase))
+            {
+                throw new InvalidOperationException("该物料导入批次已撤销，无需重复操作。");
+            }
+
+            long refCount = await conn.ExecuteScalarAsync<long>(
+                new CommandDefinition(
+                    """
+                    SELECT COUNT(*)
+                    FROM purchase_calculations pc
+                    INNER JOIN material_price_rules r ON r.id = pc.price_rule_id
+                    WHERE r.import_batch_id = @BatchId;
+                    """,
+                    new { BatchId = batchId },
+                    transaction: tx,
+                    cancellationToken: ct));
+            if (refCount > 0)
+            {
+                throw new InvalidOperationException("该物料批次中的价格规则已被财务核算结果引用，禁止撤销整批导入。");
+            }
+
             int deleted = await conn.ExecuteAsync(
                 new CommandDefinition(
                     "DELETE FROM material_price_rules WHERE import_batch_id = @BatchId;",
@@ -386,7 +457,7 @@ public sealed class MaterialRepository : IMaterialRepository
         }
         catch
         {
-            if (ownsTx) await tx.RollbackAsync(CancellationToken.None);
+            if (ownsTx) { try { await tx.RollbackAsync(CancellationToken.None); } catch { } }
             throw;
         }
         finally
@@ -451,8 +522,9 @@ public sealed class MaterialRepository : IMaterialRepository
 
         if (!string.IsNullOrWhiteSpace(keyword))
         {
-            conditions.Add("(m.spec_code LIKE @Kw OR r.raw_spec_text LIKE @Kw OR m.material_name LIKE @Kw OR s.canonical_name LIKE @Kw)");
-            parameters.Add("Kw", $"%{keyword.Trim()}%");
+            string escaped = EscapeLikePattern(keyword.Trim());
+            conditions.Add("(m.spec_code LIKE @Kw ESCAPE '\\' OR r.raw_spec_text LIKE @Kw ESCAPE '\\' OR m.material_name LIKE @Kw ESCAPE '\\' OR s.canonical_name LIKE @Kw ESCAPE '\\')");
+            parameters.Add("Kw", $"%{escaped}%");
         }
 
         string where = conditions.Count == 0 ? string.Empty : "WHERE " + string.Join(" AND ", conditions);
@@ -510,6 +582,166 @@ public sealed class MaterialRepository : IMaterialRepository
             r.ConfirmRemark,
             r.IsVoided != 0)).ToList();
     }
+
+    public async Task<MaterialPriceRuleView?> GetPriceRuleViewByIdAsync(long ruleId, CancellationToken ct = default)
+    {
+        await using SqliteDbSession session = await _connectionFactory.AcquireSessionAsync(ct);
+        const string sql = """
+            SELECT r.id AS RuleId,
+                   r.source_seq_no AS SourceSeqNo,
+                   r.issue_date AS IssueDate,
+                   r.supplier_id AS SupplierId,
+                   s.canonical_name AS SupplierName,
+                   r.material_id AS MaterialId,
+                   m.spec_code AS SpecCode,
+                   r.raw_spec_text AS RawSpecText,
+                   m.material_name AS MaterialName,
+                   r.pricing_mode AS PricingMode,
+                   r.drawing_weight_scaled6 AS DrawingWeightScaled6,
+                   r.unit_price_scaled6 AS UnitPriceScaled6,
+                   r.tax_rate_scaled6 AS TaxRateScaled6,
+                   r.effective_from AS EffectiveFrom,
+                   r.effective_to AS EffectiveTo,
+                   r.price_remark AS PriceRemark,
+                   r.supplier_agreed AS SupplierAgreed,
+                   r.agreed_at AS AgreedAt,
+                   r.confirm_remark AS ConfirmRemark,
+                   r.is_voided AS IsVoided
+            FROM material_price_rules r
+            INNER JOIN suppliers s ON s.id = r.supplier_id
+            INNER JOIN materials m ON m.id = r.material_id
+            WHERE r.id = @RuleId;
+            """;
+
+        PriceRuleViewRow? r = await session.Connection.QuerySingleOrDefaultAsync<PriceRuleViewRow>(
+            new CommandDefinition(sql, new { RuleId = ruleId }, transaction: session.Transaction, cancellationToken: ct));
+
+        return r is null ? null : MapPriceRuleView(r);
+    }
+
+    public async Task<IReadOnlyList<MaterialPriceRuleView>> QueryPriceRuleViewsBySupplierAndMaterialAsync(
+        long supplierId,
+        long materialId,
+        bool includeVoided = false,
+        CancellationToken ct = default)
+    {
+        await using SqliteDbSession session = await _connectionFactory.AcquireSessionAsync(ct);
+        string voidedClause = includeVoided ? string.Empty : "AND r.is_voided = 0";
+        string sql = $"""
+            SELECT r.id AS RuleId,
+                   r.source_seq_no AS SourceSeqNo,
+                   r.issue_date AS IssueDate,
+                   r.supplier_id AS SupplierId,
+                   s.canonical_name AS SupplierName,
+                   r.material_id AS MaterialId,
+                   m.spec_code AS SpecCode,
+                   r.raw_spec_text AS RawSpecText,
+                   m.material_name AS MaterialName,
+                   r.pricing_mode AS PricingMode,
+                   r.drawing_weight_scaled6 AS DrawingWeightScaled6,
+                   r.unit_price_scaled6 AS UnitPriceScaled6,
+                   r.tax_rate_scaled6 AS TaxRateScaled6,
+                   r.effective_from AS EffectiveFrom,
+                   r.effective_to AS EffectiveTo,
+                   r.price_remark AS PriceRemark,
+                   r.supplier_agreed AS SupplierAgreed,
+                   r.agreed_at AS AgreedAt,
+                   r.confirm_remark AS ConfirmRemark,
+                   r.is_voided AS IsVoided
+            FROM material_price_rules r
+            INNER JOIN suppliers s ON s.id = r.supplier_id
+            INNER JOIN materials m ON m.id = r.material_id
+            WHERE r.supplier_id = @SupplierId AND r.material_id = @MaterialId {voidedClause}
+            ORDER BY r.effective_from ASC, r.effective_to ASC, r.id ASC;
+            """;
+
+        IEnumerable<PriceRuleViewRow> rows = await session.Connection.QueryAsync<PriceRuleViewRow>(
+            new CommandDefinition(sql, new { SupplierId = supplierId, MaterialId = materialId }, transaction: session.Transaction, cancellationToken: ct));
+
+        return rows.Select(MapPriceRuleView).ToList();
+    }
+
+    public async Task<int> InvalidateCalculationsByPriceRuleAsync(long priceRuleId, CancellationToken ct = default)
+    {
+        await using SqliteDbSession session = await _connectionFactory.AcquireSessionAsync(ct);
+        SqliteConnection conn = session.Connection;
+        bool ownsTx = session.Transaction is null;
+        SqliteTransaction tx = session.Transaction ?? conn.BeginTransaction(deferred: false);
+        try
+        {
+            string now = SqliteEnumMapper.NowIso();
+            var itemIds = (await conn.QueryAsync<long>(
+                new CommandDefinition(
+                    """
+                    SELECT pc.purchase_item_id
+                    FROM purchase_calculations pc
+                    INNER JOIN purchase_items pi ON pi.id = pc.purchase_item_id
+                    WHERE pc.price_rule_id = @RuleId AND pi.is_locked = 0;
+                    """,
+                    new { RuleId = priceRuleId },
+                    transaction: tx,
+                    cancellationToken: ct))).ToList();
+
+            if (itemIds.Count == 0)
+            {
+                if (ownsTx) await tx.CommitAsync(ct);
+                return 0;
+            }
+
+            foreach (long[] chunk in itemIds.Chunk(500))
+            {
+                await conn.ExecuteAsync(
+                    new CommandDefinition(
+                        "DELETE FROM purchase_calculations WHERE purchase_item_id IN @Ids;",
+                        new { Ids = chunk },
+                        transaction: tx,
+                        cancellationToken: ct));
+                await conn.ExecuteAsync(
+                    new CommandDefinition(
+                        "UPDATE purchase_items SET calc_status = 'PENDING', updated_at = @Now WHERE id IN @Ids AND is_locked = 0;",
+                        new { Ids = chunk, Now = now },
+                        transaction: tx,
+                        cancellationToken: ct));
+            }
+
+            if (ownsTx) await tx.CommitAsync(ct);
+            return itemIds.Count;
+        }
+        catch
+        {
+            if (ownsTx) { try { await tx.RollbackAsync(CancellationToken.None); } catch { } }
+            throw;
+        }
+        finally
+        {
+            if (ownsTx) await tx.DisposeAsync();
+        }
+    }
+
+    private static MaterialPriceRuleView MapPriceRuleView(PriceRuleViewRow r) => new(
+        r.RuleId,
+        r.SourceSeqNo,
+        r.IssueDate,
+        r.SupplierId,
+        r.SupplierName,
+        r.MaterialId,
+        r.SpecCode,
+        r.RawSpecText,
+        r.MaterialName,
+        SqliteEnumMapper.ToPricingMode(r.PricingMode),
+        FinanceMath.FromScaled6(r.DrawingWeightScaled6),
+        FinanceMath.FromScaled6Nullable(r.UnitPriceScaled6),
+        FinanceMath.FromScaled6(r.TaxRateScaled6),
+        SqliteEnumMapper.FromDbDate(r.EffectiveFrom),
+        SqliteEnumMapper.FromDbDate(r.EffectiveTo),
+        r.PriceRemark,
+        r.SupplierAgreed,
+        r.AgreedAt,
+        r.ConfirmRemark,
+        r.IsVoided != 0);
+
+    private static string EscapeLikePattern(string value) =>
+        value.Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_");
 
     public async Task<IReadOnlyList<MaterialPriceRuleView>> QueryPriceRuleViewsByMaterialAsync(
         long materialId,

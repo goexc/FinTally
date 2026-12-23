@@ -56,6 +56,7 @@ internal static class SqliteEnumMapper
         CalcStatus.MissingWeight => "MISSING_WEIGHT",
         CalcStatus.NoValidPrice => "NO_VALID_PRICE",
         CalcStatus.ConflictPrice => "CONFLICT_PRICE",
+        CalcStatus.PricingModeMismatch => "PRICING_MODE_MISMATCH",
         _ => throw new ArgumentOutOfRangeException(nameof(value), value, null)
     };
 
@@ -68,6 +69,7 @@ internal static class SqliteEnumMapper
         "MISSING_WEIGHT" => CalcStatus.MissingWeight,
         "NO_VALID_PRICE" => CalcStatus.NoValidPrice,
         "CONFLICT_PRICE" => CalcStatus.ConflictPrice,
+        "PRICING_MODE_MISMATCH" => CalcStatus.PricingModeMismatch,
         _ => throw new InvalidOperationException($"未知的 CalcStatus：{value}")
     };
 
