@@ -18,7 +18,7 @@
 
 1. `Directory.Build.props`：`<Version>X.Y.Z</Version>`
 2. `installer/FinTally.iss`：`#define MyAppVersion "X.Y.Z"`
-3. `src/FinTally.App/ViewModels/ShellViewModels.cs`：`_appVersionText = "FinTally vX.Y.Z · 高精度本地财务系统"`
+3. `src/FinTally.App/ViewModels/MainWindowViewModel.cs`：`_appVersionText = "FinTally vX.Y.Z · 高精度本地财务系统"`
 
 ### 标准构建与发布流程
 

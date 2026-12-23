@@ -14,9 +14,21 @@ $PublishDir = if ($TestLite) {
     Join-Path $RepoRoot "publish\$Runtime"
 }
 
-Write-Host "=== [1/4] 清理旧发布目录 ===" -ForegroundColor Cyan
-if (Test-Path $PublishDir) {
-    Remove-Item -Recurse -Force $PublishDir
+Write-Host "=== [1/4] 执行发布前就绪度与静态不变量预检 ===" -ForegroundColor Cyan
+$readinessScript = Join-Path $RepoRoot ".agents\skills\fintally-release-packaging\scripts\check-release-readiness.ps1"
+if (Test-Path $readinessScript) {
+    & powershell -NoProfile -ExecutionPolicy Bypass -File $readinessScript
+    if ($LASTEXITCODE -ne 0) {
+        throw "发布前就绪度预检失败，已中止打包发布。"
+    }
+}
+
+$auditScript = Join-Path $RepoRoot ".agents\skills\fintally-audit-and-testing\scripts\check-invariants.ps1"
+if (Test-Path $auditScript) {
+    & powershell -NoProfile -ExecutionPolicy Bypass -File $auditScript
+    if ($LASTEXITCODE -ne 0) {
+        throw "静态不变量审计失败，已中止打包发布。"
+    }
 }
 
 if (-not $SkipTests) {
@@ -25,6 +37,11 @@ if (-not $SkipTests) {
     if ($LASTEXITCODE -ne 0) {
         throw "自动化测试失败，已中止打包发布。"
     }
+}
+
+Write-Host "=== [2.5/4] 清理旧发布目录 ===" -ForegroundColor Cyan
+if (Test-Path $PublishDir) {
+    Remove-Item -Recurse -Force $PublishDir
 }
 
 $editionLabel = if ($TestLite) { "TestLite（仅展示概览看板/采购开单/物料与价格 + 独立便携账套）" } else { "完整版" }
@@ -75,8 +92,13 @@ if (-not $SkipInstaller -and -not $TestLite) {
     Write-Host "=== [4/4] 检查并调用 Inno Setup 打包离线安装程序 ===" -ForegroundColor Cyan
     $iscc = Get-Command "ISCC.exe" -ErrorAction SilentlyContinue
     if (-not $iscc) {
-        $defaultPath = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
-        if (Test-Path $defaultPath) { $iscc = $defaultPath }
+        $candidates = @(
+            "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe",
+            "${env:LOCALAPPDATA}\Programs\Inno Setup 6\ISCC.exe"
+        )
+        foreach ($cand in $candidates) {
+            if (Test-Path $cand) { $iscc = $cand; break }
+        }
     }
 
     if ($iscc) {

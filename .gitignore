@@ -16,6 +16,7 @@ publish/
 *.db-shm
 logs/
 backups/
+test-data/
 
 ## OS / Editor
 Thumbs.db
